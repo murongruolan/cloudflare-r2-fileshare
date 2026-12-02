@@ -1,5 +1,6 @@
 import { useToast as useToastification } from 'vue-toastification'
 import { h } from 'vue'
+import { t } from '../i18n'
 import {
   CheckCircleIcon,
   XCircleIcon,
@@ -13,7 +14,7 @@ export function useToast() {
   const createToastContent = (message, IconComponent, iconClass = 'h-5 w-5') => {
     return h('div', { class: 'flex items-center space-x-2' }, [
       h(IconComponent, { class: iconClass }),
-      h('span', message),
+      h('span', t(message)),
     ])
   }
 

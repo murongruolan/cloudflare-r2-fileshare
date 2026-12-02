@@ -127,3 +127,22 @@ The user approved publishing the restored frontend. The initial upload attempt w
 - Authenticated login, upload, and download with the user's existing account were not exercised in production; the earlier isolated backend/component/browser regression remains separate evidence.
 
 The previous Pages production deployment `dda409bc-e779-42fe-8035-0807fc3c8d56` is retained as the rollback reference. Future frontend releases should rebuild from the production environment above, deploy only `vue-file-share/dist`, and verify actual browser API requests. Keep D1/KV/R2 resources, users, roles, and secrets intact; do not deploy the example Worker configuration as part of a frontend-only release.
+
+## Bilingual UI and dashboard tabs (2026-12-02, local-only)
+
+- Replaced mixed English/Chinese labels with a complete switchable interface. Simplified Chinese is the default; `中文` / `EN` controls are available on the homepage, dashboard, login, registration, and public download pages. Only the language preference is persisted under `r2-fileshare-locale`; switching also updates the document language and localized dates.
+- Lightweight Vue reactivity and an English-source/Chinese message catalog are used without a new dependency. Forms, empty/loading/error states, confirmation dialogs, upload results, file controls, activity labels, audit labels, accessibility names, and toast messages use the selected language. File names, account names, protocol examples, and raw audit details remain data rather than translated copy.
+- The admin dashboard now has four tabs: File management, Site settings, Upload key, and Audit log. Settings/key/audit components load on first visit and stay mounted thereafter. Changing tabs preserves selected upload files and unsaved key input. Keys are still cleared after saving and never persisted to browser storage. Ordinary users have no admin tabs or admin component requests.
+- Tabs support Left/Right wraparound, Home/End, one tab stop, selected-state semantics, linked panels, and visible keyboard focus. Mobile navigation uses a two-column layout. Existing blue/purple styling and file management layout are retained.
+- Turnstile uses the active language. Switching languages resets the widget and clears its single-use token; existing verification requirements and fail-closed production configuration remain in place. No test key was introduced into production configuration.
+
+### Local verification
+
+- Frontend lint passes with `--max-warnings 0`; the production environment validation and production build pass.
+- Frontend unit/component tests: 20/20, including language persistence/fallback, interpolation consistency, catalog coverage, storage denial, localized errors, verification reset, and keyboard tab navigation.
+- Browser regression: 12/12 in Vite development mode (22.269 seconds) and 12/12 against the production build preview (13.040 seconds), with zero skips/flaky tests and no page exceptions. Coverage includes registration gating, pickup/download verification isolation, rejected-login retry, upload result retention, both languages, mobile overflow, lazy admin loading, and preserved input across tabs/language changes.
+- Backend regression: 17/17 isolated workerd tests pass. Windows temporary-directory EBUSY cleanup warnings remain non-fatal. Backend source and resource configuration were not changed.
+- Total: 61 local tests. Browser API and Turnstile responses are fixtures, not evidence of a new authenticated production test. Backend tests use isolated D1/KV/R2, not production data.
+- Browser reports/screenshots remain under `work/playwright*-report.json` and `work/playwright*-results`. Lint, catalog tests, `git diff --check`, and a credential-prefix/private-key scan pass.
+
+This UI revision has not been deployed to Cloudflare. The previously published Pages deployment above remains the production baseline. Changes stay on `recovery/rebuild-20261202`; GitHub main, Worker code, users/roles, registration state, upload keys, and production storage are untouched.

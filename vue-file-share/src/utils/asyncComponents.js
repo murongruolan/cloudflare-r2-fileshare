@@ -1,4 +1,6 @@
 import { defineAsyncComponent, h } from 'vue'
+import { t } from '../i18n'
+import { ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 
 // Lightweight loading component
 const LoadingSpinner = {
@@ -17,7 +19,7 @@ const LoadingSpinner = {
           {
             class: 'ml-3 text-gray-600 font-medium',
           },
-          'Loading...',
+          t('Loading...'),
         ),
       ],
     )
@@ -33,26 +35,22 @@ const ErrorFallback = {
         class: 'p-6 bg-red-50 border border-red-200 rounded-lg text-center',
       },
       [
-        h(
-          'div',
-          {
-            class: 'text-red-600 mb-2',
-          },
-          '⚠️',
-        ),
+        h(ExclamationTriangleIcon, {
+          class: 'h-6 w-6 text-red-600 mb-2 mx-auto',
+        }),
         h(
           'p',
           {
             class: 'text-red-700 font-medium mb-2',
           },
-          'Failed to load component',
+          t('Failed to load component'),
         ),
         h(
           'p',
           {
             class: 'text-red-600 text-sm',
           },
-          'Please try refreshing the page',
+          t('Please try refreshing the page'),
         ),
       ],
     )

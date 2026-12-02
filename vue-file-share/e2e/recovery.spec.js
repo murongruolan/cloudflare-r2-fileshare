@@ -20,9 +20,17 @@ const turnstileScript = `
   window[callback]();
 `
 
-async function fixture(page, { registration = true, role = null } = {}) {
+const screenshot = (page, name) =>
+  page.screenshot({ path: test.info().outputPath(name), fullPage: true, animations: 'disabled' })
+
+async function fixture(page, { registration = true, role = null, locale = 'en' } = {}) {
   const state = { registration, configured: true, uploads: [], calls: [], failedPickup: false }
   const errors = []
+  if (locale)
+    await page.addInitScript((locale) => {
+      if (!localStorage.getItem('r2-fileshare-locale'))
+        localStorage.setItem('r2-fileshare-locale', locale)
+    }, locale)
   page.on('pageerror', (error) => errors.push(error.message))
   await page.route('**/*', (route) =>
     new URL(route.request().url()).origin === 'http://127.0.0.1:5174'
@@ -137,16 +145,16 @@ test('closed registration hides entry points and rejects a direct register route
   await expect(page.locator('a[href="/register"]')).toHaveCount(0)
   await page.goto('/register')
   await expect(page).toHaveURL('http://127.0.0.1:5174/')
-  await expect(page.getByLabel('Pickup code / 取件码')).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath('home-closed.png'), fullPage: true })
+  await expect(page.getByLabel('Pickup code', { exact: true })).toBeVisible()
+  await screenshot(page, 'home-closed.png')
   expect(errors).toEqual([])
 })
 
 test('pickup uses a normalized code and a separate challenge for downloading', async ({ page }) => {
   const { state, errors } = await fixture(page)
   await page.goto('/')
-  await page.getByLabel('Pickup code / 取件码').fill('abcd2345')
-  const retrieve = page.getByRole('button', { name: 'Retrieve file / 取件' })
+  await page.getByLabel('Pickup code', { exact: true }).fill('abcd2345')
+  const retrieve = page.getByRole('button', { name: 'Retrieve file', exact: true })
   await expect(retrieve).toBeDisabled()
   await page.getByTestId('turnstile-verify').click()
   await retrieve.click()
@@ -173,11 +181,11 @@ test('pickup throttling and invalid credentials both require a fresh challenge',
   const { state, errors } = await fixture(page)
   state.failedPickup = true
   await page.goto('/')
-  await page.getByLabel('Pickup code / 取件码').fill('ABCD2345')
+  await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
   await page.getByTestId('turnstile-verify').click()
-  await page.getByRole('button', { name: 'Retrieve file / 取件' }).click()
+  await page.getByRole('button', { name: 'Retrieve file', exact: true }).click()
   await expect(page.getByText('Too many attempts. Please wait before trying again.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Retrieve file / 取件' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
   await page.goto('/login')
   await page.getByLabel('Username').fill('alice')
   await page.getByLabel('Password', { exact: true }).fill('bad-password')
@@ -191,24 +199,27 @@ test('pickup throttling and invalid credentials both require a fresh challenge',
 test('administrator saves the registration switch and rotates the agent key', async ({ page }) => {
   const { state, errors } = await fixture(page, { role: 'admin' })
   await page.goto('/dashboard')
-  const settings = page.getByRole('region', { name: 'Site settings / 后台设置' })
-  await expect(
-    settings.getByText('A key is configured. Its value cannot be retrieved.'),
-  ).toBeVisible()
-  await settings.getByLabel('Allow public registration / 开放公开注册').uncheck()
+  await page.getByRole('tab', { name: 'Site settings', exact: true }).click()
+  const settings = page.getByRole('region', { name: 'Site settings', exact: true })
+  await settings.getByLabel('Allow public registration').uncheck()
   await settings.getByRole('button', { name: 'Save registration setting' }).click()
   await expect(settings.getByText('Registration setting saved.')).toBeVisible()
   expect(state.registration).toBe(false)
-  await settings.getByRole('button', { name: 'Generate', exact: true }).click()
-  const key = await settings.getByLabel('New key (16–256 characters)').inputValue()
+  await page.getByRole('tab', { name: 'Upload key', exact: true }).click()
+  const keyPanel = page.getByRole('region', { name: 'Agent upload key', exact: true })
+  await expect(
+    keyPanel.getByText('A key is configured. Its value cannot be retrieved.'),
+  ).toBeVisible()
+  await keyPanel.getByRole('button', { name: 'Generate', exact: true }).click()
+  const key = await keyPanel.getByLabel('New key (16–256 characters)').inputValue()
   expect(key).toMatch(/^[0-9a-f]{64}$/)
-  await settings.getByRole('button', { name: 'Save / rotate key' }).click()
-  await expect(settings.getByLabel('New key (16–256 characters)')).toHaveValue('')
+  await keyPanel.getByRole('button', { name: 'Save / rotate key' }).click()
+  await expect(keyPanel.getByLabel('New key (16–256 characters)')).toHaveValue('')
   expect(
     state.calls.find((c) => c.path === '/admin/private-token' && c.method === 'POST').data.token,
   ).toBe(key)
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(key)
-  await page.screenshot({ path: test.info().outputPath('admin-settings.png'), fullPage: true })
+  await screenshot(page, 'admin-settings.png')
   expect(errors).toEqual([])
 })
 
@@ -217,7 +228,7 @@ test('ordinary users see persistent single and multiple upload pickup codes but 
 }) => {
   const { errors } = await fixture(page, { role: 'user' })
   await page.goto('/dashboard')
-  await expect(page.getByRole('heading', { name: 'Site settings / 后台设置' })).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: 'Dashboard sections' })).toHaveCount(0)
   const input = page.locator('input[type="file"]')
   await input.setInputFiles({
     name: 'file1.txt',
@@ -242,10 +253,173 @@ test('pickup remains usable on a narrow mobile viewport', async ({ page }) => {
   const { errors } = await fixture(page, { registration: false })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
-  await expect(page.getByLabel('Pickup code / 取件码')).toBeVisible()
+  await expect(page.getByLabel('Pickup code', { exact: true })).toBeVisible()
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   )
   expect(overflow).toBe(false)
+  expect(errors).toEqual([])
+})
+
+test('Chinese is the default; language switching keeps form input, refreshes verification and persists', async ({
+  page,
+}) => {
+  const { errors } = await fixture(page, { locale: null })
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page.getByRole('heading', { name: '取件码取件', exact: true })).toBeVisible()
+  await expect(page.getByText('Retrieve a file')).toHaveCount(0)
+  await page.getByLabel('取件码', { exact: true }).fill('ABCD2345')
+  await page.getByTestId('turnstile-verify').click()
+  await expect(page.getByRole('button', { name: '取件', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByLabel('Pickup code', { exact: true })).toHaveValue('ABCD2345')
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Retrieve a file', exact: true })).toBeVisible()
+  await page.goto('/login')
+  await page.getByLabel('Username').fill('alice')
+  await page.getByLabel('Password', { exact: true }).fill('retained-input')
+  await page.getByRole('button', { name: '中文', exact: true }).click()
+  await expect(page.getByLabel('用户名')).toHaveValue('alice')
+  await expect(page.getByLabel('密码', { exact: true })).toHaveValue('retained-input')
+  await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible()
+  await screenshot(page, 'login-zh.png')
+  expect(errors).toEqual([])
+})
+
+test('admin tabs are lazy, keyboard accessible, and retain upload selection and unsaved key', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { role: 'admin', locale: null })
+  await page.goto('/dashboard')
+  const files = page.getByRole('tab', { name: '文件管理', exact: true })
+  await expect(files).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: '文件管理', exact: true })).toBeVisible()
+  expect(state.calls.some((call) => call.path.startsWith('/admin/'))).toBe(false)
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: '保留的文件.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('local test'),
+    })
+  await files.press('ArrowRight')
+  const settings = page.getByRole('tab', { name: '网站设置', exact: true })
+  await expect(settings).toBeFocused()
+  await expect(page.getByRole('tabpanel', { name: '网站设置', exact: true })).toBeVisible()
+  await expect(page.getByLabel('开放公开注册')).toBeChecked()
+  await page.getByRole('button', { name: '保存注册设置' }).click()
+  await expect(page.getByRole('status')).toHaveText('注册设置已保存。')
+  await screenshot(page, 'settings-zh.png')
+  await settings.press('ArrowRight')
+  const keyTab = page.getByRole('tab', { name: '上传密钥', exact: true })
+  await expect(keyTab).toBeFocused()
+  await page.getByRole('button', { name: '生成密钥', exact: true }).click()
+  const key = await page.getByLabel('新密钥（16–256 个字符）').inputValue()
+  expect(key).toMatch(/^[0-9a-f]{64}$/)
+  await keyTab.press('End')
+  await expect(page.getByRole('tab', { name: '审计日志', exact: true })).toBeFocused()
+  await expect(page.getByText('暂无审计记录')).toBeVisible()
+  await expect(page.getByText('第 0–0 条，共 0 条')).toBeVisible()
+  await page.getByRole('tab', { name: '审计日志', exact: true }).press('Home')
+  await expect(files).toBeFocused()
+  await expect(page.getByRole('button', { name: '上传 1 个文件', exact: true })).toBeVisible()
+  await expect(page.getByText('保留的文件.txt', { exact: true })).toBeVisible()
+  await screenshot(page, 'dashboard-zh.png')
+  await keyTab.click()
+  await expect(page.getByLabel('新密钥（16–256 个字符）')).toHaveValue(key)
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByLabel('New key (16–256 characters)')).toHaveValue(key)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(key)
+  expect(
+    state.calls.filter((call) => call.path === '/admin/private-token' && call.method === 'GET'),
+  ).toHaveLength(1)
+  expect(errors).toEqual([])
+})
+
+test('Chinese pickup errors remain localized after a language switch and download has a separate challenge', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { locale: null })
+  state.failedPickup = true
+  await page.goto('/')
+  await page.getByLabel('取件码', { exact: true }).fill('ABCD2345')
+  await page.getByTestId('turnstile-verify').click()
+  await page.getByRole('button', { name: '取件', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('尝试次数过多，请稍后重试。')
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText(
+    'Too many attempts. Please wait before trying again.',
+  )
+  await page.getByRole('button', { name: '中文', exact: true }).click()
+  state.failedPickup = false
+  await page.getByTestId('turnstile-verify').click()
+  await page.getByRole('button', { name: '取件', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '文件下载', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '下载', exact: true })).toBeDisabled()
+  await screenshot(page, 'download-zh.png')
+  expect(errors).toEqual([])
+})
+
+test('registration fields switch languages without losing values', async ({ page }) => {
+  const { errors } = await fixture(page, { locale: null })
+  await page.goto('/register')
+  await expect(page.getByRole('heading', { name: '创建账号' })).toBeVisible()
+  await page.getByLabel('昵称', { exact: true }).fill('阿兰')
+  await page.getByLabel('用户名', { exact: true }).fill('alice')
+  await page.getByLabel('密码', { exact: true }).fill('test-password-123')
+  await page.getByLabel('确认密码', { exact: true }).fill('test-password-123')
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByLabel('Full Name', { exact: true })).toHaveValue('阿兰')
+  await expect(page.getByLabel('Username', { exact: true })).toHaveValue('alice')
+  await expect(page.getByLabel('Confirm Password', { exact: true })).toHaveValue(
+    'test-password-123',
+  )
+  await expect(page.getByRole('button', { name: 'Create Account', exact: true })).toBeDisabled()
+  expect(errors).toEqual([])
+})
+
+test('Chinese and English admin tabs fit mobile screens without page overflow', async ({
+  page,
+}) => {
+  const { errors } = await fixture(page, { role: 'admin', locale: null })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/dashboard')
+  const noOverflow = async () =>
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+  await noOverflow()
+  await page.getByRole('tab', { name: '网站设置', exact: true }).click()
+  await expect(page.getByLabel('开放公开注册')).toBeVisible()
+  await noOverflow()
+  await screenshot(page, 'mobile-settings-zh.png')
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await page.getByRole('tab', { name: 'Upload key', exact: true }).click()
+  await expect(page.getByLabel('New key (16–256 characters)')).toBeVisible()
+  await noOverflow()
+  await screenshot(page, 'mobile-key-en.png')
+  await page.getByRole('tab', { name: 'Audit log', exact: true }).click()
+  await expect(page.getByLabel('Action Filter')).toBeVisible()
+  await noOverflow()
+  expect(errors).toEqual([])
+})
+
+test('default Chinese homepage fits a narrow viewport in both languages', async ({ page }) => {
+  const { errors } = await fixture(page, { locale: null })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByLabel('取件码', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+  await screenshot(page, 'home-mobile-zh.png')
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await expect(page.getByLabel('Pickup code', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
   expect(errors).toEqual([])
 })

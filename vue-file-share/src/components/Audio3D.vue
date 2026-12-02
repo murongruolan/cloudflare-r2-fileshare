@@ -15,6 +15,7 @@
       <!-- Controls overlay -->
       <div class="absolute top-2 right-2 flex gap-1">
         <button
+          :aria-label="t(isActive ? 'Pause Viz' : 'Start Viz')"
           class="px-2 py-1 bg-black/30 backdrop-blur-sm rounded text-white text-xs hover:bg-black/50 transition-colors flex items-center justify-center"
           @click="toggleVisualization"
         >
@@ -42,7 +43,7 @@
           class="px-2 py-1 bg-black/30 backdrop-blur-sm rounded text-white text-xs hover:bg-black/50 transition-colors"
           @click="nextVisualizationType"
         >
-          {{ currentType }}
+          {{ t(currentType) }}
         </button>
       </div>
 
@@ -55,6 +56,7 @@
 </template>
 
 <script setup>
+import { t } from '../i18n'
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import * as THREE from 'three'
 

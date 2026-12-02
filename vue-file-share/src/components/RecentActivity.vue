@@ -14,7 +14,7 @@
           "
           @click="activeTab = 'activity'"
         >
-          <span>Recent Activity</span>
+          <span>{{ t('Recent Activity') }}</span>
           <span
             v-if="recentActivity.length > 0"
             class="px-2 py-0.5 text-xs rounded-full font-semibold"
@@ -35,7 +35,7 @@
           "
           @click="activeTab = 'expired'"
         >
-          <span>Expired Files</span>
+          <span>{{ t('Expired Files') }}</span>
           <span
             v-if="expiredFiles.length > 0"
             class="px-2 py-0.5 text-xs rounded-full font-semibold"
@@ -54,17 +54,17 @@
     <!-- Loading -->
     <div v-if="loading" class="text-center py-10">
       <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-      <p class="mt-3 text-gray-600 text-sm">Loading data...</p>
+      <p class="mt-3 text-gray-600 text-sm">{{ t('Loading data...') }}</p>
     </div>
 
     <!-- Error -->
     <div v-else-if="error" class="text-center py-10">
-      <p class="text-red-600 font-medium">{{ error }}</p>
+      <p class="text-red-600 font-medium">{{ t(error) }}</p>
       <button
         class="mt-3 px-4 py-2 bg-gradient-to-r from-red-500 to-pink-600 text-white rounded-lg shadow hover:from-red-600 hover:to-pink-700 transition"
         @click="refreshActivity"
       >
-        Try Again
+        {{ t('Try Again') }}
       </button>
     </div>
 
@@ -73,7 +73,7 @@
       <!-- Recent Activity -->
       <div v-if="activeTab === 'activity'" class="space-y-3 max-h-80 overflow-y-auto pr-1">
         <div v-if="recentActivity.length === 0" class="text-gray-500 text-center py-6 text-sm">
-          No recent activity
+          {{ t('No recent activity') }}
         </div>
         <div
           v-for="activity in recentActivity.slice(0, 10)"
@@ -94,7 +94,7 @@
             class="px-2 py-0.5 text-xs rounded-full font-semibold"
             :class="activity.success ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'"
           >
-            {{ activity.success ? 'Success' : 'Failed' }}
+            {{ activity.success ? t('Success') : t('Failed') }}
           </span>
         </div>
       </div>
@@ -102,7 +102,7 @@
       <!-- Recently Expired -->
       <div v-else-if="activeTab === 'expired'" class="space-y-3 max-h-80 overflow-y-auto pr-1">
         <div v-if="expiredFiles.length === 0" class="text-gray-500 text-center py-6 text-sm">
-          No recently expired files
+          {{ t('No recently expired files') }}
         </div>
         <div
           v-for="file in expiredFiles"
@@ -114,15 +114,18 @@
             <p class="text-sm font-semibold text-gray-900 truncate">
               {{ file.filename }}
             </p>
-            <p class="text-xs text-gray-500">Expired {{ formatDate(file.expiredAt) }}</p>
+            <p class="text-xs text-gray-500">
+              {{ t('Expired {date}', { date: formatDate(file.expiredAt) }) }}
+            </p>
             <p class="text-xs text-gray-400">
-              {{ file.totalDownloads }} downloads • {{ formatReason(file.reason) }}
+              {{ t('{count} downloads', { count: file.totalDownloads }) }} ·
+              {{ formatReason(file.reason) }}
             </p>
           </div>
           <span
             class="px-2 py-0.5 text-xs rounded-full font-semibold bg-purple-100 text-purple-700"
           >
-            Expired
+            {{ t('Expired') }}
           </span>
         </div>
       </div>
@@ -131,6 +134,7 @@
 </template>
 
 <script setup>
+import { t, formatDate as localizedDate, errorMessage } from '../i18n'
 import { ref, onMounted } from 'vue'
 import api from '../services/api'
 
@@ -155,14 +159,15 @@ const refreshActivity = async () => {
       activeTab.value = 'expired'
     }
   } catch (err) {
-    error.value = err.message
+    console.warn('Activity request failed:', err.response?.data?.error || err.message)
+    error.value = errorMessage(err)
   } finally {
     loading.value = false
   }
 }
 
 const formatDate = (timestamp) => {
-  return new Date(timestamp).toLocaleString()
+  return localizedDate(timestamp)
 }
 
 const formatAction = (action) => {
@@ -175,8 +180,22 @@ const formatAction = (action) => {
     view_file_stats: 'Viewed File Stats',
     login_user: 'Logged In',
     register_user: 'Registered',
+    update_settings: 'Update settings',
+    set_private_upload_token: 'Set upload key',
+    clear_private_upload_token: 'Clear upload key',
+    private_upload_auth: 'Private upload authentication',
+    bulk_upload_files: 'Bulk file upload',
+    bulk_delete_files: 'Bulk file deletion',
+    view_my_files: 'View my files',
+    view_user_stats: 'View User Stats',
+    view_audit_trail: 'View Audit Trail',
+    cleanup_expired_file: 'Cleanup Expired File',
+    cleanup_job: 'Cleanup Job',
+    generate_preview_token: 'Generate preview',
+    preview_file: 'Preview file activity',
+    pickup: 'File pickup',
   }
-  return actionMap[action] || action.replace('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+  return t(actionMap[action] || String(action || '').replaceAll('_', ' '))
 }
 
 const formatReason = (reason) => {
@@ -185,7 +204,7 @@ const formatReason = (reason) => {
     download_limit_reached: 'Download limit reached',
     manual_deletion: 'Manually deleted',
   }
-  return reasonMap[reason] || reason.replace('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+  return t(reasonMap[reason] || String(reason || '').replaceAll('_', ' '))
 }
 
 const getActivityColor = (action) => {

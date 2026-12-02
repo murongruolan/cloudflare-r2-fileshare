@@ -2,6 +2,10 @@
   <div class="w-full space-y-8">
     <!-- Dropzone -->
     <div
+      role="button"
+      :tabindex="isUploading ? -1 : 0"
+      :aria-disabled="isUploading"
+      :aria-label="t('Select files')"
       :class="[
         'relative flex flex-col items-center justify-center p-12 rounded-2xl border-2 border-dashed transition-all duration-300',
         isUploading
@@ -11,6 +15,8 @@
             : 'border-gray-300 bg-white hover:bg-gray-50 cursor-pointer',
       ]"
       @click="!isUploading && openFileDialog()"
+      @keydown.enter.prevent="!isUploading && openFileDialog()"
+      @keydown.space.prevent="!isUploading && openFileDialog()"
       @drop="!isUploading && handleDrop($event)"
       @dragover.prevent
       @dragenter.prevent="!isUploading && (isDragOver = true)"
@@ -18,12 +24,12 @@
     >
       <ArrowUpTrayIcon class="h-12 w-12 text-blue-500 animate-bounce mb-4" />
       <p class="text-lg font-semibold text-gray-800">
-        {{ isUploading ? 'Upload in progress...' : 'Drop files here' }}
+        {{ isUploading ? t('Upload in progress...') : t('Drop files here') }}
       </p>
       <div v-if="!isUploading" class="flex justify-center">
         <p class="text-sm text-gray-500 text-center">
-          or click to browse <br />
-          (multiple files supported)
+          {{ t('or click to browse') }} <br />
+          {{ t('(multiple files supported)') }}
         </p>
       </div>
       <input
@@ -42,8 +48,10 @@
       <div class="space-y-3">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-medium text-gray-700">
-            Selected Files ({{ selectedFiles.length }})
-            <span class="text-gray-500">- Total: {{ formatFileSize(totalSize) }}</span>
+            {{ t('Selected files ({count})', { count: selectedFiles.length }) }}
+            <span class="text-gray-500">{{
+              t('Total: {size}', { size: formatFileSize(totalSize) })
+            }}</span>
           </h3>
           <button
             :disabled="isUploading"
@@ -54,7 +62,7 @@
             @click="clearAllFiles"
           >
             <XMarkIcon class="h-4 w-4" />
-            <span class="text-sm">Clear All</span>
+            <span class="text-sm">{{ t('Clear All') }}</span>
           </button>
         </div>
 
@@ -78,6 +86,7 @@
             </div>
             <button
               :disabled="isUploading"
+              :aria-label="t('Remove {name}', { name: file.name })"
               :class="[
                 'text-red-500 hover:text-red-700 transition flex items-center gap-1 flex-shrink-0 ml-3',
                 isUploading ? 'opacity-50 cursor-not-allowed' : '',
@@ -85,7 +94,7 @@
               @click="removeFile(index)"
             >
               <XMarkIcon class="h-4 w-4" />
-              <span class="hidden sm:inline text-sm">Remove</span>
+              <span class="hidden sm:inline text-sm">{{ t('Remove') }}</span>
             </button>
           </div>
         </div>
@@ -93,7 +102,7 @@
 
       <!-- Expiry Options -->
       <div class="space-y-4">
-        <h3 class="text-sm font-medium text-gray-700">Expiry</h3>
+        <h3 class="text-sm font-medium text-gray-700">{{ t('Expiry') }}</h3>
         <div class="flex flex-wrap gap-2">
           <button
             v-for="opt in quickOptions"
@@ -109,7 +118,7 @@
             ]"
             @click="setExpiry('quick', opt.value)"
           >
-            {{ opt.label }}
+            {{ t(opt.label) }}
           </button>
           <button
             type="button"
@@ -123,7 +132,7 @@
             ]"
             @click="uploadOptions.expiryType = 'never'"
           >
-            Never
+            {{ t('Never') }}
           </button>
         </div>
 
@@ -133,11 +142,13 @@
             :min-date="new Date()"
             :enable-time-picker="true"
             :format="'yyyy-MM-dd HH:mm'"
-            placeholder="Pick expiry date & time"
+            :placeholder="t('Pick expiry date & time')"
             class="w-full"
             :disabled="isUploading"
           />
-          <p class="text-xs text-gray-500 mt-1">Expires on: {{ formatCustomExpiry }}</p>
+          <p class="text-xs text-gray-500 mt-1">
+            {{ t('Expires on: {date}', { date: formatCustomExpiry }) }}
+          </p>
         </div>
       </div>
 
@@ -154,7 +165,7 @@
           class="rounded text-blue-600"
           :disabled="isUploading"
         />
-        Unlimited downloads
+        {{ t('Unlimited downloads') }}
       </label>
 
       <!-- Actions -->
@@ -163,7 +174,7 @@
           class="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-1"
           @click="clearAllFiles"
         >
-          <XCircleIcon class="h-4 w-4" /> Clear All
+          <XCircleIcon class="h-4 w-4" /> {{ t('Clear All') }}
         </button>
         <button
           :disabled="isUploading || selectedFiles.length === 0"
@@ -174,9 +185,14 @@
           {{
             isUploading
               ? selectedFiles.length === 1
-                ? 'Uploading...'
-                : `Uploading ${Math.min(currentUploadIndex + 1, selectedFiles.length)}/${selectedFiles.length}...`
-              : `Upload ${selectedFiles.length} file${selectedFiles.length > 1 ? 's' : ''}`
+                ? t('Uploading...')
+                : t('Uploading {current}/{total}...', {
+                    current: Math.min(currentUploadIndex + 1, selectedFiles.length),
+                    total: selectedFiles.length,
+                  })
+              : t(selectedFiles.length === 1 ? 'Upload {count} file' : 'Upload {count} files', {
+                  count: selectedFiles.length,
+                })
           }}
         </button>
       </div>
@@ -186,7 +202,7 @@
         <!-- Overall Progress -->
         <div>
           <div class="flex items-center justify-between text-sm font-medium mb-2 text-gray-700">
-            <span>Overall Progress</span>
+            <span>{{ t('Overall Progress') }}</span>
             <span class="text-blue-600"
               >{{ Math.min(currentUploadIndex + 1, selectedFiles.length) }} /
               {{ selectedFiles.length }}</span
@@ -211,7 +227,9 @@
         <!-- Current File Progress -->
         <div v-if="currentUploadFile">
           <div class="flex items-center justify-between text-sm font-medium mb-2 text-gray-700">
-            <span class="truncate">Uploading {{ currentUploadFile.name }}...</span>
+            <span class="truncate">{{
+              t('Uploading {name}...', { name: currentUploadFile.name })
+            }}</span>
             <span class="text-blue-600">{{ uploadProgress }}%</span>
           </div>
           <div class="h-3 bg-gray-200 rounded-full overflow-hidden">
@@ -226,7 +244,7 @@
       <div v-if="uploadResults.length > 0 || failedUploads.length > 0" class="pt-2">
         <div class="text-sm space-y-2">
           <div v-if="uploadResults.length > 0" class="text-green-600">
-            ✓ Successfully uploaded: {{ uploadResults.length }}
+            {{ t('Successfully uploaded: {count}', { count: uploadResults.length }) }}
             <div v-if="uploadResults.length > 0" class="text-xs text-green-700 mt-1 space-y-3">
               <div
                 v-for="result in uploadResults"
@@ -236,7 +254,7 @@
                 <p class="truncate">{{ result.filename }}</p>
                 <div v-if="result.pickupCode" class="mt-2 flex items-center justify-between gap-2">
                   <span
-                    >Pickup code:
+                    >{{ t('Pickup code') }}:
                     <strong class="font-mono tracking-widest">{{ result.pickupCode }}</strong></span
                   >
                   <button
@@ -244,7 +262,7 @@
                     class="text-blue-700 underline"
                     @click="copyResult(result.pickupCode)"
                   >
-                    Copy code
+                    {{ t('Copy code') }}
                   </button>
                 </div>
                 <button
@@ -253,16 +271,16 @@
                   class="mt-2 text-blue-700 underline"
                   @click="copyResult(result.link)"
                 >
-                  Copy download link
+                  {{ t('Copy download link') }}
                 </button>
               </div>
             </div>
           </div>
           <div v-if="failedUploads.length > 0" class="text-red-600">
-            ✗ Failed uploads: {{ failedUploads.length }}
+            {{ t('Failed uploads: {count}', { count: failedUploads.length }) }}
             <div class="text-xs text-red-500 mt-1">
               <div v-for="failed in failedUploads" :key="failed.filename" class="truncate">
-                {{ failed.filename }}: {{ failed.error }}
+                {{ failed.filename }}: {{ t(failed.error) }}
               </div>
             </div>
           </div>
@@ -273,6 +291,7 @@
 </template>
 
 <script setup>
+import { t, formatDate, errorMessage } from '../i18n'
 import { ref, computed } from 'vue'
 import { useFilesStore } from '../stores/files'
 import { useToast } from '../composables/useToast'
@@ -339,8 +358,8 @@ const uploadOptions = ref({
 
 const formatCustomExpiry = computed(() =>
   uploadOptions.value.customExpiry
-    ? new Date(uploadOptions.value.customExpiry).toLocaleString()
-    : 'No date selected',
+    ? formatDate(uploadOptions.value.customExpiry)
+    : t('No date selected'),
 )
 
 const handleDrop = (e) => {
@@ -372,14 +391,17 @@ const addFiles = (files) => {
     // Validate file size
     if (file.size > uploadLimits.value.maxFileSize) {
       error(
-        `File "${file.name}" is too large! Maximum allowed size is ${formatFileSize(uploadLimits.value.maxFileSize)}.`,
+        t('File "{name}" is too large! Maximum allowed size is {size}.', {
+          name: file.name,
+          size: formatFileSize(uploadLimits.value.maxFileSize),
+        }),
       )
       continue
     }
 
     // Check empty file
     if (file.size === 0) {
-      error(`File "${file.name}" is empty and cannot be uploaded.`)
+      error(t('File "{name}" is empty and cannot be uploaded.', { name: file.name }))
       continue
     }
 
@@ -397,7 +419,10 @@ const addFiles = (files) => {
   const newTotal = selectedFiles.value.length + validFiles.length
   if (newTotal > uploadLimits.value.maxFilesPerUpload) {
     error(
-      `Too many files! Maximum ${uploadLimits.value.maxFilesPerUpload} files allowed. You're trying to add ${newTotal} files.`,
+      t('Too many files! Maximum {max} files allowed. You are adding {count} files.', {
+        max: uploadLimits.value.maxFilesPerUpload,
+        count: newTotal,
+      }),
     )
     return
   }
@@ -406,7 +431,9 @@ const addFiles = (files) => {
   const newTotalSize = totalSize.value + validFiles.reduce((sum, f) => sum + (f.size || 0), 0)
   if (newTotalSize > uploadLimits.value.maxTotalSizePerUpload) {
     error(
-      `Total size too large! Maximum ${formatFileSize(uploadLimits.value.maxTotalSizePerUpload)} allowed.`,
+      t('Total size too large! Maximum {size} allowed.', {
+        size: formatFileSize(uploadLimits.value.maxTotalSizePerUpload),
+      }),
     )
     return
   }
@@ -415,7 +442,7 @@ const addFiles = (files) => {
   selectedFiles.value.push(...validFiles)
 
   if (validFiles.length > 0) {
-    success(`Added ${validFiles.length} file${validFiles.length > 1 ? 's' : ''} for upload.`)
+    success(t('Added {count} files for upload.', { count: validFiles.length }))
   }
 }
 
@@ -493,9 +520,10 @@ const uploadFiles = async () => {
       } catch (err) {
         failedUploads.value.push({
           filename: selectedFiles.value[0].name,
-          error: err.response?.data?.message || err.message,
+          error: errorMessage(err, 'Upload failed'),
         })
-        error('Upload failed: ' + (err.response?.data?.message || err.message))
+        console.warn('Upload failed:', err.response?.data?.error || err.message)
+        error(errorMessage(err, 'Upload failed'))
       }
     } else {
       // Multiple files upload (sequential for individual progress)
@@ -518,21 +546,28 @@ const uploadFiles = async () => {
           uploadResults.value = result.files.map((f) => ({ ...f, success: true }))
         }
         if (result.failedFiles) {
-          failedUploads.value = result.failedFiles
+          failedUploads.value = result.failedFiles.map((file) => ({
+            ...file,
+            error: errorMessage({ message: file.error }, 'Upload failed'),
+          }))
         }
 
         if (result.summary) {
           const { successful, failed, total } = result.summary
           if (failed > 0) {
             error(
-              `Upload completed with issues: ${successful}/${total} files uploaded successfully.`,
+              t('Upload completed with issues: {successful}/{total} files uploaded successfully.', {
+                successful,
+                total,
+              }),
             )
           } else {
-            success(`All ${successful} files uploaded successfully!`)
+            success(t('All {count} files uploaded successfully!', { count: successful }))
           }
         }
       } catch (err) {
-        error('Bulk upload failed: ' + (err.response?.data?.message || err.message))
+        console.warn('Bulk upload failed:', err.response?.data?.error || err.message)
+        error(errorMessage(err, 'Bulk upload failed'))
       }
     }
 
@@ -542,7 +577,8 @@ const uploadFiles = async () => {
       // Keep share details visible until the user explicitly clears them.
     }
   } catch (err) {
-    error('Upload failed: ' + (err.response?.data?.message || err.message))
+    console.warn('Upload failed:', err.response?.data?.error || err.message)
+    error(errorMessage(err, 'Upload failed'))
   } finally {
     currentUploadFile.value = null
   }

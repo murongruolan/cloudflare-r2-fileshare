@@ -1,14 +1,14 @@
 <template>
   <div class="bg-white rounded-lg shadow p-6">
     <div class="flex items-center justify-between mb-6">
-      <h2 class="text-xl font-semibold text-gray-900">Admin Panel</h2>
+      <h2 class="text-xl font-semibold text-gray-900">{{ t('Audit log') }}</h2>
       <div class="flex items-center space-x-4">
         <button
           class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
           :disabled="loading"
           @click="refreshData"
         >
-          {{ loading ? 'Loading...' : 'Refresh' }}
+          {{ loading ? t('Loading...') : t('Refresh') }}
         </button>
       </div>
     </div>
@@ -16,36 +16,45 @@
     <!-- Filters -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">Action Filter</label>
+        <label for="audit-action" class="block text-sm font-medium text-gray-700 mb-2">{{
+          t('Action Filter')
+        }}</label>
         <select
+          id="audit-action"
           v-model="filters.action"
           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
           @change="applyFilters"
         >
-          <option value="">All Actions</option>
-          <option value="upload_file">File Uploads</option>
-          <option value="download_file">Downloads</option>
-          <option value="delete_file">File Deletions</option>
-          <option value="login_user">User Logins</option>
-          <option value="register_user">User Registrations</option>
-          <option value="cleanup_expired_file">File Cleanup</option>
+          <option value="">{{ t('All Actions') }}</option>
+          <option value="upload_file">{{ t('File Uploads') }}</option>
+          <option value="download_file">{{ t('Downloads') }}</option>
+          <option value="delete_file">{{ t('File Deletions') }}</option>
+          <option value="login_user">{{ t('User Logins') }}</option>
+          <option value="register_user">{{ t('User Registrations') }}</option>
+          <option value="cleanup_expired_file">{{ t('File Cleanup') }}</option>
         </select>
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">User Filter</label>
+        <label for="audit-user" class="block text-sm font-medium text-gray-700 mb-2">{{
+          t('User Filter')
+        }}</label>
         <input
+          id="audit-user"
           v-model="filters.user"
           type="text"
-          placeholder="Username or 'system'"
+          :placeholder="t('Username or \'system\'')"
           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
           @input="debounceFilter"
         />
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">Results per page</label>
+        <label for="audit-limit" class="block text-sm font-medium text-gray-700 mb-2">{{
+          t('Results per page')
+        }}</label>
         <select
+          id="audit-limit"
           v-model="pagination.limit"
           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
           @change="applyFilters"
@@ -60,16 +69,16 @@
     <!-- Audit Trail Table -->
     <div v-if="loading" class="text-center py-8">
       <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-      <p class="text-gray-600 mt-2">Loading audit trail...</p>
+      <p class="text-gray-600 mt-2">{{ t('Loading audit trail...') }}</p>
     </div>
 
     <div v-else-if="error" class="text-center py-8">
-      <p class="text-red-600">{{ error }}</p>
+      <p class="text-red-600">{{ t(error) }}</p>
       <button
         class="mt-2 px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
         @click="refreshData"
       >
-        Try Again
+        {{ t('Try Again') }}
       </button>
     </div>
 
@@ -81,37 +90,37 @@
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                Timestamp
+                {{ t('Timestamp') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                User
+                {{ t('User') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                Action
+                {{ t('Action') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                Resource
+                {{ t('Resource') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                IP Address
+                {{ t('IP Address') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                Status
+                {{ t('Status') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
               >
-                Details
+                {{ t('Details') }}
               </th>
             </tr>
           </thead>
@@ -129,7 +138,7 @@
                       : 'bg-blue-100 text-blue-800'
                   "
                 >
-                  {{ event.userId || 'Anonymous' }}
+                  {{ event.userId || t('Anonymous') }}
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
@@ -137,21 +146,21 @@
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                 <div>
-                  <div class="font-medium">{{ event.resourceType || 'N/A' }}</div>
+                  <div class="font-medium">{{ event.resourceType || t('N/A') }}</div>
                   <div class="text-xs text-gray-500 truncate max-w-xs">
-                    {{ event.resourceId || 'N/A' }}
+                    {{ event.resourceId || t('N/A') }}
                   </div>
                 </div>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                {{ event.ipAddress || 'N/A' }}
+                {{ event.ipAddress || t('N/A') }}
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <span
                   class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
                   :class="event.success ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'"
                 >
-                  {{ event.success ? 'Success' : 'Failed' }}
+                  {{ event.success ? t('Success') : t('Failed') }}
                 </span>
               </td>
               <td class="px-6 py-4 text-sm text-gray-900">
@@ -160,7 +169,7 @@
                   class="text-blue-600 hover:text-blue-800 text-xs"
                   @click="showDetails(event)"
                 >
-                  View Details
+                  {{ t('View Details') }}
                 </button>
               </td>
             </tr>
@@ -168,12 +177,19 @@
         </table>
       </div>
 
+      <p v-if="auditEvents.length === 0" class="py-8 text-center text-sm text-gray-500">
+        {{ t('No audit events') }}
+      </p>
       <!-- Pagination -->
-      <div class="flex items-center justify-between mt-6">
+      <div class="flex flex-wrap gap-4 items-center justify-between mt-6">
         <div class="text-sm text-gray-700">
-          Showing {{ (pagination.page - 1) * pagination.limit + 1 }} to
-          {{ Math.min(pagination.page * pagination.limit, pagination.total) }} of
-          {{ pagination.total }} results
+          {{
+            t('Showing {from} to {to} of {total} results', {
+              from: pagination.total ? (pagination.page - 1) * pagination.limit + 1 : 0,
+              to: Math.min(pagination.page * pagination.limit, pagination.total),
+              total: pagination.total,
+            })
+          }}
         </div>
         <div class="flex items-center space-x-2">
           <button
@@ -181,17 +197,22 @@
             :disabled="pagination.page <= 1"
             @click="changePage(pagination.page - 1)"
           >
-            Previous
+            {{ t('Previous') }}
           </button>
           <span class="px-3 py-2 text-sm text-gray-700">
-            Page {{ pagination.page }} of {{ pagination.totalPages }}
+            {{
+              t('Page {page} of {total}', {
+                page: pagination.page,
+                total: Math.max(1, pagination.totalPages),
+              })
+            }}
           </span>
           <button
             class="px-3 py-2 text-sm bg-gray-300 text-gray-700 rounded hover:bg-gray-400 disabled:opacity-50"
             :disabled="pagination.page >= pagination.totalPages"
             @click="changePage(pagination.page + 1)"
           >
-            Next
+            {{ t('Next') }}
           </button>
         </div>
       </div>
@@ -204,8 +225,12 @@
     >
       <div class="relative top-20 mx-auto p-5 border w-4/5 max-w-2xl shadow-lg rounded-md bg-white">
         <div class="flex justify-between items-center mb-4">
-          <h3 class="text-lg font-medium text-gray-900">Event Details</h3>
-          <button class="text-gray-400 hover:text-gray-600" @click="showDetailsModal = false">
+          <h3 class="text-lg font-medium text-gray-900">{{ t('Event Details') }}</h3>
+          <button
+            :aria-label="t('Close')"
+            class="text-gray-400 hover:text-gray-600"
+            @click="showDetailsModal = false"
+          >
             <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path
                 stroke-linecap="round"
@@ -220,27 +245,27 @@
         <div v-if="selectedEvent" class="space-y-4">
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <strong>Timestamp:</strong>
+              <strong>{{ t('Timestamp:') }}</strong>
               <p class="text-gray-600">{{ formatDate(selectedEvent.timestamp) }}</p>
             </div>
             <div>
-              <strong>User:</strong>
-              <p class="text-gray-600">{{ selectedEvent.userId || 'Anonymous' }}</p>
+              <strong>{{ t('User:') }}</strong>
+              <p class="text-gray-600">{{ selectedEvent.userId || t('Anonymous') }}</p>
             </div>
             <div>
-              <strong>Action:</strong>
+              <strong>{{ t('Action:') }}</strong>
               <p class="text-gray-600">{{ formatAction(selectedEvent.action) }}</p>
             </div>
             <div>
-              <strong>Status:</strong>
-              <p class="text-gray-600">{{ selectedEvent.success ? 'Success' : 'Failed' }}</p>
+              <strong>{{ t('Status:') }}</strong>
+              <p class="text-gray-600">{{ selectedEvent.success ? t('Success') : t('Failed') }}</p>
             </div>
             <div>
-              <strong>IP Address:</strong>
-              <p class="text-gray-600">{{ selectedEvent.ipAddress || 'N/A' }}</p>
+              <strong>{{ t('IP Address:') }}</strong>
+              <p class="text-gray-600">{{ selectedEvent.ipAddress || t('N/A') }}</p>
             </div>
             <div>
-              <strong>Resource:</strong>
+              <strong>{{ t('Resource:') }}</strong>
               <p class="text-gray-600">
                 {{ selectedEvent.resourceType }}:{{ selectedEvent.resourceId }}
               </p>
@@ -248,19 +273,19 @@
           </div>
 
           <div v-if="selectedEvent.userAgent">
-            <strong>User Agent:</strong>
+            <strong>{{ t('User Agent:') }}</strong>
             <p class="text-gray-600 text-sm break-all">{{ selectedEvent.userAgent }}</p>
           </div>
 
           <div v-if="selectedEvent.details">
-            <strong>Details:</strong>
+            <strong>{{ t('Details:') }}</strong>
             <pre class="bg-gray-100 p-3 rounded text-sm overflow-auto">{{
               JSON.stringify(selectedEvent.details, null, 2)
             }}</pre>
           </div>
 
           <div v-if="selectedEvent.errorMessage">
-            <strong>Error Message:</strong>
+            <strong>{{ t('Error Message:') }}</strong>
             <p class="text-red-600 text-sm">{{ selectedEvent.errorMessage }}</p>
           </div>
         </div>
@@ -270,7 +295,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { t, formatDate as localizedDate, errorMessage } from '../i18n'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useAuth } from '../stores/auth'
 import { useToast } from '../composables/useToast'
 import { adminAPI } from '../services/api'
@@ -312,7 +338,8 @@ const refreshData = async () => {
     auditEvents.value = data.auditEvents
     pagination.value = { ...pagination.value, ...data.pagination }
   } catch (err) {
-    error.value = err.message
+    console.warn('Audit request failed:', err.response?.data?.error || err.message)
+    error.value = errorMessage(err)
     if (err.message.includes('403') || err.message.includes('Forbidden')) {
       showToast('Admin access required to view audit trail', 'error')
     }
@@ -344,7 +371,7 @@ const showDetails = (event) => {
 }
 
 const formatDate = (timestamp) => {
-  return new Date(timestamp).toLocaleString()
+  return localizedDate(timestamp)
 }
 
 const formatAction = (action) => {
@@ -362,8 +389,18 @@ const formatAction = (action) => {
     view_audit_trail: 'View Audit Trail',
     cleanup_expired_file: 'Cleanup Expired File',
     cleanup_job: 'Cleanup Job',
+    update_settings: 'Update settings',
+    set_private_upload_token: 'Set upload key',
+    clear_private_upload_token: 'Clear upload key',
+    private_upload_auth: 'Private upload authentication',
+    bulk_upload_files: 'Bulk file upload',
+    bulk_delete_files: 'Bulk file deletion',
+    view_my_files: 'View my files',
+    generate_preview_token: 'Generate preview',
+    preview_file: 'Preview file activity',
+    pickup: 'File pickup',
   }
-  return actionMap[action] || action.replace('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+  return t(actionMap[action] || String(action || '').replaceAll('_', ' '))
 }
 
 onMounted(() => {
@@ -373,4 +410,5 @@ onMounted(() => {
     refreshData()
   }
 })
+onUnmounted(() => clearTimeout(filterTimeout))
 </script>

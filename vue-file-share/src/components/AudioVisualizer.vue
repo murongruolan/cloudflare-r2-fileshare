@@ -13,13 +13,13 @@
           class="px-3 py-1.5 bg-white/10 backdrop-blur-sm rounded-lg text-white text-xs hover:bg-white/20 transition-colors"
           @click="toggleVisualization"
         >
-          {{ isPlaying ? 'Pause Viz' : 'Start Viz' }}
+          {{ isPlaying ? t('Pause Viz') : t('Start Viz') }}
         </button>
         <button
           class="px-3 py-1.5 bg-white/10 backdrop-blur-sm rounded-lg text-white text-xs hover:bg-white/20 transition-colors"
           @click="changeVisualizationType"
         >
-          {{ visualizationType }}
+          {{ t(visualizationType) }}
         </button>
       </div>
 
@@ -51,6 +51,7 @@
 </template>
 
 <script setup>
+import { t } from '../i18n'
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import * as THREE from 'three'
 

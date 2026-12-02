@@ -1,5 +1,38 @@
 @import 'tailwindcss';
 
+button:not(:disabled),
+[role='tab'],
+[role='button']:not([aria-disabled='true']) {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+:where(button, a, input):focus-visible,
+.dashboard-panel:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+.dashboard-panel {
+  animation: panel-appear 180ms ease-out;
+}
+@keyframes panel-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* Custom toast styles */
 .Vue-Toastification__toast {
   @apply backdrop-blur-sm border border-white/20 shadow-2xl;

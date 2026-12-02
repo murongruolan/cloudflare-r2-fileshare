@@ -4,16 +4,16 @@
     aria-labelledby="pickup-title"
   >
     <h3 id="pickup-title" class="text-xl font-semibold text-gray-900">
-      Retrieve a file / 取件码取件
+      {{ t('Retrieve a file') }}
     </h3>
     <p class="mt-2 text-sm text-gray-600">
-      Enter the 8-character code from the sender. No account or long link needed.
+      {{ t('Enter the 8-character code from the sender. No account or long link needed.') }}
     </p>
     <form class="mt-5 space-y-4" @submit.prevent="retrieve">
       <div>
-        <label for="pickup-code" class="block text-sm font-medium text-gray-700"
-          >Pickup code / 取件码</label
-        >
+        <label for="pickup-code" class="block text-sm font-medium text-gray-700">{{
+          t('Pickup code')
+        }}</label>
         <input
           id="pickup-code"
           v-model="code"
@@ -35,25 +35,27 @@
         :key="widgetKey"
         v-model="turnstileToken"
         :site-key="effectiveSiteKey"
+        :language="language"
         theme="light"
         size="flexible"
         @error="onError"
         @expired="onExpire"
       />
-      <p v-if="turnstileError" role="alert" class="text-sm text-red-600">{{ turnstileError }}</p>
-      <p v-if="error" id="pickup-error" role="alert" class="text-sm text-red-600">{{ error }}</p>
+      <p v-if="turnstileError" role="alert" class="text-sm text-red-600">{{ t(turnstileError) }}</p>
+      <p v-if="error" id="pickup-error" role="alert" class="text-sm text-red-600">{{ t(error) }}</p>
       <button
         type="submit"
         :disabled="busy || !validCode || !turnstileToken"
         class="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
       >
-        {{ busy ? 'Checking...' : 'Retrieve file / 取件' }}
+        {{ busy ? t('Checking...') : t('Retrieve file') }}
       </button>
     </form>
   </section>
 </template>
 
 <script setup>
+import { t, errorMessage } from '../i18n'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import VueTurnstile from 'vue-turnstile'
@@ -70,6 +72,7 @@ const validCode = computed(() =>
 const {
   turnstileToken,
   effectiveSiteKey,
+  language,
   error: turnstileError,
   widgetKey,
   resetTurnstile,
@@ -86,7 +89,8 @@ const retrieve = async () => {
     if (!data.valid || !data.downloadToken) throw new Error('Invalid server response')
     await router.push({ name: 'Download', params: { token: data.downloadToken } })
   } catch (err) {
-    error.value = err.response?.data?.error || err.message || 'Unable to retrieve this file.'
+    console.warn('Pickup request failed:', err.response?.data?.error || err.message)
+    error.value = errorMessage(err, 'Unable to retrieve this file.')
     if (err.response?.status === 429)
       error.value = 'Too many attempts. Please wait before trying again.'
   } finally {

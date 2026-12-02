@@ -4,48 +4,52 @@
     <div class="hidden lg:block lg:col-span-8">
       <img
         src="https://placehold.co/1200x720?text=R2+File+Share&font=roboto"
-        alt="Illustration"
+        alt=""
         class="w-full h-full object-cover"
       />
     </div>
 
     <!-- Right side (4/12) -->
     <div
-      class="col-span-12 lg:col-span-4 h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 grid place-items-center"
+      class="col-span-12 lg:col-span-4 min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 grid place-items-center px-6 py-20"
     >
       <div class="w-full max-w-sm space-y-5">
         <!-- Heading -->
         <div class="text-center">
-          <h2 class="text-xl font-extrabold text-gray-900">Create Your Account</h2>
+          <h2 class="text-xl font-extrabold text-gray-900">{{ t('Create Your Account') }}</h2>
           <p class="mt-1 text-sm text-gray-600">
-            Already registered?
+            {{ t('Already registered?') }}
             <router-link
               to="/login"
               class="font-medium text-blue-600 hover:text-blue-500 transition"
             >
-              Sign in
+              {{ t('Sign in') }}
             </router-link>
           </p>
         </div>
 
         <!-- Form -->
         <p v-if="!config.registrationEnabled" role="alert" class="text-sm text-gray-700">
-          Public registration is closed. Existing users can still sign in.
+          {{ t('Public registration is closed. Existing users can still sign in.') }}
         </p>
         <form v-else class="space-y-3" @submit.prevent="handleRegister">
           <div>
-            <label for="name" class="block text-xs font-medium text-gray-700">Full Name</label>
+            <label for="name" class="block text-xs font-medium text-gray-700">{{
+              t('Full Name')
+            }}</label>
             <input
               id="name"
               v-model="form.name"
               type="text"
               required
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500"
-              placeholder="John Doe"
+              :placeholder="t('John Doe')"
             />
           </div>
           <div>
-            <label for="username" class="block text-xs font-medium text-gray-700">Username</label>
+            <label for="username" class="block text-xs font-medium text-gray-700">{{
+              t('Username')
+            }}</label>
             <input
               id="username"
               v-model="form.username"
@@ -56,11 +60,13 @@
               type="text"
               required
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500"
-              placeholder="johndoe"
+              :placeholder="t('johndoe')"
             />
           </div>
           <div>
-            <label for="password" class="block text-xs font-medium text-gray-700">Password</label>
+            <label for="password" class="block text-xs font-medium text-gray-700">{{
+              t('Password')
+            }}</label>
             <input
               id="password"
               v-model="form.password"
@@ -74,9 +80,9 @@
             />
           </div>
           <div>
-            <label for="confirmPassword" class="block text-xs font-medium text-gray-700"
-              >Confirm Password</label
-            >
+            <label for="confirmPassword" class="block text-xs font-medium text-gray-700">{{
+              t('Confirm Password')
+            }}</label>
             <input
               id="confirmPassword"
               v-model="form.confirmPassword"
@@ -96,6 +102,7 @@
               :key="widgetKey"
               v-model="turnstileToken"
               :site-key="effectiveSiteKey"
+              :language="language"
               theme="light"
               size="flexible"
               @error="onError"
@@ -103,15 +110,15 @@
             />
           </div>
           <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
-            {{ turnstileError }}
+            {{ t(turnstileError) }}
           </div>
 
           <!-- Errors -->
           <div v-if="error" class="text-red-600 text-xs text-center font-medium">
-            {{ error }}
+            {{ t(error) }}
           </div>
           <div v-if="formError" class="text-red-600 text-xs text-center font-medium">
-            {{ formError }}
+            {{ t(formError) }}
           </div>
 
           <!-- Submit -->
@@ -121,7 +128,7 @@
             class="w-full flex justify-center items-center gap-2 py-2.5 px-4 rounded-md text-sm font-semibold text-white bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 focus:ring-2 focus:ring-offset-1 focus:ring-purple-500 transition disabled:opacity-60"
           >
             <UserPlusIcon v-if="!isLoading" class="h-4 w-4" />
-            {{ isLoading ? 'Creating account...' : 'Create Account' }}
+            {{ isLoading ? t('Creating account...') : t('Create Account') }}
           </button>
         </form>
       </div>
@@ -130,6 +137,7 @@
 </template>
 
 <script setup>
+import { t, errorMessage } from '../i18n'
 import { reactive, computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -148,6 +156,7 @@ const {
   turnstileToken,
   error: turnstileError,
   effectiveSiteKey,
+  language,
   widgetKey,
   resetTurnstile,
   onError,
@@ -205,7 +214,8 @@ const handleRegister = async () => {
     success('Account created successfully!')
     router.push('/dashboard')
   } catch (err) {
-    showError('Registration failed: ' + (err.response?.data?.error || err.message))
+    console.warn('Registration failed:', err.response?.data?.error || err.message)
+    showError(errorMessage(err, 'Registration failed'))
     await config.load(true)
   } finally {
     resetTurnstile()

@@ -6,7 +6,7 @@
       <!-- Loading -->
       <div v-if="isLoading" class="flex flex-col items-center py-20">
         <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-blue-600"></div>
-        <p class="mt-4 text-gray-600 font-medium">Checking file...</p>
+        <p class="mt-4 text-gray-600 font-medium">{{ t('Checking file...') }}</p>
       </div>
 
       <!-- File Card -->
@@ -16,7 +16,7 @@
       >
         <div class="flex flex-col items-center text-center mb-6">
           <ArrowDownTrayIcon class="h-12 w-12 text-blue-600 mb-3" />
-          <h1 class="text-2xl font-extrabold text-gray-900">File Download</h1>
+          <h1 class="text-2xl font-extrabold text-gray-900">{{ t('File Download') }}</h1>
         </div>
 
         <!-- Valid File -->
@@ -25,25 +25,25 @@
           <div class="divide-y divide-gray-100">
             <div class="flex justify-between py-2 text-sm">
               <span class="flex items-center gap-1 text-gray-500">
-                <DocumentTextIcon class="h-4 w-4" /> File
+                <DocumentTextIcon class="h-4 w-4" /> {{ t('File') }}
               </span>
               <span class="font-medium text-gray-900">{{ fileStatus.fileName }}</span>
             </div>
             <div class="flex justify-between py-2 text-sm">
               <span class="flex items-center gap-1 text-gray-500">
-                <ArchiveBoxIcon class="h-4 w-4" /> Size
+                <ArchiveBoxIcon class="h-4 w-4" /> {{ t('Size') }}
               </span>
               <span class="font-medium">{{ formatFileSize(fileStatus.fileSize) }}</span>
             </div>
             <div class="flex justify-between py-2 text-sm">
               <span class="flex items-center gap-1 text-gray-500">
-                <ArrowDownTrayIcon class="h-4 w-4" /> Downloads
+                <ArrowDownTrayIcon class="h-4 w-4" /> {{ t('Downloads') }}
               </span>
               <span class="font-medium">{{ fileStatus.downloadCount }}</span>
             </div>
             <div v-if="fileStatus.expiresAt" class="flex justify-between py-2 text-sm">
               <span class="flex items-center gap-1 text-gray-500">
-                <ClockIcon class="h-4 w-4" /> Expires
+                <ClockIcon class="h-4 w-4" /> {{ t('Expires') }}
               </span>
               <span class="font-medium">{{ formatDate(fileStatus.expiresAt) }}</span>
             </div>
@@ -54,6 +54,7 @@
               :key="widgetKey"
               v-model="turnstileToken"
               :site-key="effectiveSiteKey"
+              :language="language"
               theme="light"
               size="flexible"
               @error="onError"
@@ -69,22 +70,22 @@
               @click="downloadFile(false)"
             >
               <ArrowDownTrayIcon class="h-5 w-5" />
-              Download
+              {{ t('Download') }}
             </button>
           </div>
 
           <!-- turnstile error -->
           <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
-            {{ turnstileError }}
+            {{ t(turnstileError) }}
           </div>
         </div>
 
         <!-- Invalid File -->
         <div v-else class="flex flex-col items-center text-center py-8">
           <XCircleIcon class="h-12 w-12 text-red-500 mb-3" />
-          <h2 class="text-lg font-bold text-red-600">File Not Available</h2>
+          <h2 class="text-lg font-bold text-red-600">{{ t('File Not Available') }}</h2>
           <p class="text-gray-500 mt-2 text-sm">
-            This file may have expired, been removed, or the link is invalid.
+            {{ t('This file may have expired, been removed, or the link is invalid.') }}
           </p>
         </div>
       </div>
@@ -95,13 +96,13 @@
         class="bg-white/70 backdrop-blur-lg shadow-xl rounded-2xl p-8 text-center border border-red-100"
       >
         <ExclamationCircleIcon class="h-12 w-12 text-red-500 mb-3 mx-auto" />
-        <h2 class="text-lg font-bold text-red-600">Something went wrong</h2>
-        <p class="mt-2 text-gray-500">{{ error }}</p>
+        <h2 class="text-lg font-bold text-red-600">{{ t('Something went wrong') }}</h2>
+        <p class="mt-2 text-gray-500">{{ t(error) }}</p>
         <button
           class="mt-4 px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:from-blue-700 hover:to-purple-700 flex items-center gap-2 mx-auto"
           @click="checkFile"
         >
-          <ArrowPathIcon class="h-4 w-4" /> Try Again
+          <ArrowPathIcon class="h-4 w-4" /> {{ t('Try Again') }}
         </button>
       </div>
     </div>
@@ -120,7 +121,9 @@
               <span v-if="!isPaused && downloadSpeed > 0">
                 {{ formatFileSize(downloadSpeed) }}/s
               </span>
-              <span v-if="remainingBytes > 0"> {{ formatFileSize(remainingBytes) }} left </span>
+              <span v-if="remainingBytes > 0">{{
+                t('{size} left', { size: formatFileSize(remainingBytes) })
+              }}</span>
             </div>
           </div>
           <div class="h-2 bg-gray-200 rounded-full overflow-hidden">
@@ -138,20 +141,20 @@
             class="px-3 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 flex items-center gap-1 text-sm"
             @click="pauseDownload"
           >
-            <PauseIcon class="h-4 w-4" /> Pause
+            <PauseIcon class="h-4 w-4" /> {{ t('Pause') }}
           </button>
           <button
             v-else
             class="px-3 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 flex items-center gap-1 text-sm"
             @click="resumeDownload"
           >
-            <PlayIcon class="h-4 w-4" /> Resume
+            <PlayIcon class="h-4 w-4" /> {{ t('Resume') }}
           </button>
           <button
             class="px-3 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 flex items-center gap-1 text-sm"
             @click="stopDownload"
           >
-            <StopIcon class="h-4 w-4" /> Stop
+            <StopIcon class="h-4 w-4" /> {{ t('Stop') }}
           </button>
         </div>
       </div>
@@ -160,6 +163,7 @@
 </template>
 
 <script setup>
+import { t, formatDate as localizedDate, errorMessage } from '../i18n'
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useFilesStore } from '../stores/files'
@@ -188,6 +192,7 @@ const {
   turnstileToken,
   error: turnstileError,
   effectiveSiteKey,
+  language,
   widgetKey,
   resetTurnstile,
   onError,
@@ -223,7 +228,8 @@ const checkFile = async () => {
     error.value = ''
     fileStatus.value = await filesStore.getPublicFileStatus(token)
   } catch (err) {
-    error.value = err.response?.data?.message || 'Failed to check file status'
+    console.warn('File status request failed:', err.response?.data?.error || err.message)
+    error.value = errorMessage(err, 'Failed to check file status')
   } finally {
     isLoading.value = false
   }
@@ -317,7 +323,8 @@ const downloadFile = async (useResume = false) => {
     } else if (err.message === 'Download cancelled') {
       console.log('Download was cancelled by user')
     } else {
-      showError('Download failed: ' + (err.message || 'Unknown error'))
+      console.warn('Download failed:', err.message)
+      showError(errorMessage(err, 'Download failed'))
     }
   } finally {
     resetTurnstile()
@@ -377,7 +384,7 @@ const formatFileSize = (bytes) => {
 }
 
 const formatDate = (dateString) => {
-  return new Date(dateString).toLocaleDateString()
+  return localizedDate(dateString, { year: 'numeric', month: 'numeric', day: 'numeric' })
 }
 </script>
 

@@ -4,27 +4,27 @@
     <div class="hidden lg:block lg:col-span-8">
       <img
         src="https://placehold.co/1200x720?text=R2+File+Share&font=roboto"
-        alt="Illustration"
+        alt=""
         class="w-full h-full object-cover"
       />
     </div>
 
     <!-- Right side (4/12) -->
     <div
-      class="col-span-12 lg:col-span-4 h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 grid place-items-center"
+      class="col-span-12 lg:col-span-4 min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 grid place-items-center px-6 py-20"
       :class="{ 'cursor-wait': isLoading }"
     >
       <div class="w-full max-w-sm space-y-6">
         <!-- Heading -->
         <div class="text-center">
-          <h2 class="text-xl font-extrabold text-gray-900">Welcome Back</h2>
+          <h2 class="text-xl font-extrabold text-gray-900">{{ t('Welcome Back') }}</h2>
           <p v-if="config.registrationEnabled" class="mt-1 text-sm text-gray-600">
-            Don’t have an account?
+            {{ t('Don’t have an account?') }}
             <router-link
               to="/register"
               class="font-medium text-blue-600 hover:text-blue-500 transition"
             >
-              Create one
+              {{ t('Create one') }}
             </router-link>
           </p>
         </div>
@@ -36,7 +36,9 @@
           @submit.prevent="handleLogin"
         >
           <div>
-            <label for="username" class="block text-xs font-medium text-gray-700">Username</label>
+            <label for="username" class="block text-xs font-medium text-gray-700">{{
+              t('Username')
+            }}</label>
             <input
               id="username"
               v-model="form.username"
@@ -45,12 +47,14 @@
               required
               :disabled="isLoading"
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
-              placeholder="Enter your username"
+              :placeholder="t('Enter your username')"
             />
           </div>
 
           <div>
-            <label for="password" class="block text-xs font-medium text-gray-700">Password</label>
+            <label for="password" class="block text-xs font-medium text-gray-700">{{
+              t('Password')
+            }}</label>
             <input
               id="password"
               v-model="form.password"
@@ -59,7 +63,7 @@
               required
               :disabled="isLoading"
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
-              placeholder="Enter your password"
+              :placeholder="t('Enter your password')"
             />
           </div>
 
@@ -69,6 +73,7 @@
               :key="widgetKey"
               v-model="turnstileToken"
               :site-key="effectiveSiteKey"
+              :language="language"
               theme="light"
               size="flexible"
               @error="onError"
@@ -76,12 +81,12 @@
             />
           </div>
           <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
-            {{ turnstileError }}
+            {{ t(turnstileError) }}
           </div>
 
           <!-- Error -->
           <div v-if="error" class="text-red-600 text-xs text-center font-medium">
-            {{ error }}
+            {{ t(error) }}
           </div>
 
           <!-- Submit -->
@@ -115,7 +120,7 @@
             </svg>
             <!-- Login icon when not loading -->
             <ArrowRightOnRectangleIcon v-if="!isLoading" class="h-4 w-4" />
-            {{ isLoading ? 'Signing in...' : 'Sign In' }}
+            {{ isLoading ? t('Signing in...') : t('Sign In') }}
           </button>
         </form>
       </div>
@@ -124,6 +129,7 @@
 </template>
 
 <script setup>
+import { t, errorMessage } from '../i18n'
 import { reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -142,6 +148,7 @@ const {
   turnstileToken,
   error: turnstileError,
   effectiveSiteKey,
+  language,
   widgetKey,
   resetTurnstile,
   onError,
@@ -179,7 +186,8 @@ const handleLogin = async () => {
 
     router.replace('/dashboard')
   } catch (err) {
-    showError('Login failed: ' + (err.response?.data?.error || err.message))
+    console.warn('Login failed:', err.response?.data?.error || err.message)
+    showError(errorMessage(err, 'Login failed'))
   } finally {
     resetTurnstile()
   }

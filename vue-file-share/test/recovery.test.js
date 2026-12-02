@@ -8,6 +8,7 @@ import Home from '../src/views/Home.vue'
 import Login from '../src/views/Login.vue'
 import { usePublicConfigStore } from '../src/stores/publicConfig'
 import { useTurnstile } from '../src/composables/useTurnstile'
+import { setLocale } from '../src/i18n'
 
 const mock = vi.hoisted(() => ({
   getConfig: vi.fn(),
@@ -54,6 +55,7 @@ function render(component) {
 }
 
 beforeEach(() => {
+  setLocale('en')
   setActivePinia(createPinia())
   vi.resetAllMocks()
   mock.getConfig.mockResolvedValue({ data: { registrationEnabled: true } })

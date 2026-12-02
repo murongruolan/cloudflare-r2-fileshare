@@ -1,15 +1,15 @@
 <template>
-  <section class="rounded-lg bg-white p-6 shadow" aria-labelledby="settings-title">
-    <h2 id="settings-title" class="mb-4 text-xl font-semibold text-gray-900">
-      Site settings / 后台设置
+  <section class="rounded-lg bg-white p-6 shadow" :aria-labelledby="`settings-title-${section}`">
+    <h2 :id="`settings-title-${section}`" class="mb-4 text-xl font-semibold text-gray-900">
+      {{ t(section === 'agent' ? 'Agent upload key' : 'Site settings') }}
     </h2>
-    <p v-if="error" role="alert" class="mb-4 text-sm text-red-600">{{ error }}</p>
-    <p v-if="notice" role="status" class="mb-4 text-sm text-green-700">{{ notice }}</p>
+    <p v-if="error" role="alert" class="mb-4 text-sm text-red-600">{{ t(error) }}</p>
+    <p v-if="notice" role="status" class="mb-4 text-sm text-green-700">{{ t(notice) }}</p>
     <button v-if="!ready && !busy" type="button" class="text-blue-600" @click="load">
-      Retry loading settings
+      {{ t('Retry loading settings') }}
     </button>
     <div class="space-y-6" :aria-busy="busy">
-      <div>
+      <div v-if="section !== 'agent'">
         <label class="flex items-center gap-3 text-sm font-medium text-gray-800">
           <input
             v-model="registration"
@@ -17,10 +17,10 @@
             :disabled="busy || !ready"
             class="rounded text-blue-600"
           />
-          Allow public registration / 开放公开注册
+          {{ t('Allow public registration') }}
         </label>
         <p class="mt-2 text-xs text-gray-500">
-          Closing registration does not affect existing accounts or public pickup.
+          {{ t('Closing registration does not affect existing accounts or public pickup.') }}
         </p>
         <button
           type="button"
@@ -28,23 +28,28 @@
           class="mt-3 rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
           @click="saveRegistration"
         >
-          Save registration setting
+          {{ t('Save registration setting') }}
         </button>
       </div>
-      <div class="border-t border-gray-100 pt-5">
-        <h3 class="font-semibold text-gray-900">Agent upload key / 专用上传密钥</h3>
+      <div
+        v-if="section !== 'registration'"
+        :class="section === 'all' ? 'border-t border-gray-100 pt-5' : ''"
+      >
+        <h3 v-if="section === 'all'" class="font-semibold text-gray-900">
+          {{ t('Agent upload key') }}
+        </h3>
         <p class="mt-2 text-sm text-gray-600">
           {{
             !ready
-              ? 'Loading...'
+              ? t('Loading...')
               : configured
-                ? 'A key is configured. Its value cannot be retrieved.'
-                : 'No upload key is configured.'
+                ? t('A key is configured. Its value cannot be retrieved.')
+                : t('No upload key is configured.')
           }}
         </p>
-        <label for="private-upload-key" class="mt-3 block text-sm text-gray-700"
-          >New key (16–256 characters)</label
-        >
+        <label for="private-upload-key" class="mt-3 block text-sm text-gray-700">{{
+          t('New key (16–256 characters)')
+        }}</label>
         <input
           id="private-upload-key"
           v-model="newToken"
@@ -56,7 +61,7 @@
           class="mt-1 w-full rounded border border-gray-300 px-3 py-2 font-mono text-sm"
         />
         <label class="mt-2 flex items-center gap-2 text-xs text-gray-600"
-          ><input v-model="reveal" type="checkbox" />Show key</label
+          ><input v-model="reveal" type="checkbox" />{{ t('Show key') }}</label
         >
         <div class="mt-3 flex flex-wrap gap-2">
           <button
@@ -65,7 +70,7 @@
             class="rounded border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50 transition disabled:opacity-50"
             @click="generate"
           >
-            Generate
+            {{ t('Generate') }}
           </button>
           <button
             type="button"
@@ -73,7 +78,7 @@
             class="rounded border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50 transition disabled:opacity-50"
             @click="copyKey"
           >
-            Copy key
+            {{ t('Copy key') }}
           </button>
           <button
             type="button"
@@ -81,7 +86,7 @@
             class="rounded bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50"
             @click="saveKey"
           >
-            Save / rotate key
+            {{ t('Save / rotate key') }}
           </button>
           <button
             type="button"
@@ -89,18 +94,24 @@
             class="rounded border border-red-200 px-3 py-2 text-sm text-red-700 disabled:opacity-50"
             @click="clearKey"
           >
-            Remove managed key
+            {{ t('Remove managed key') }}
           </button>
         </div>
         <p class="mt-3 text-xs text-gray-500">
-          Copy the new key before saving; it is stored as a hash and is not kept in browser storage.
-          Rotating it revokes the previous managed key. An environment-configured key must be
-          removed separately.
+          {{
+            t(
+              'Copy the new key before saving; it is stored as a hash and is not kept in browser storage. Rotating it revokes the previous managed key. An environment-configured key must be removed separately.',
+            )
+          }}
         </p>
         <p class="mt-3 break-all font-mono text-xs text-gray-600">POST {{ uploadEndpoint }}</p>
         <p class="mt-1 font-mono text-xs text-gray-600">Authorization: Bearer &lt;UPLOAD_KEY&gt;</p>
         <p class="mt-1 text-xs text-gray-500">
-          Send multipart/form-data with a file field. The response includes a link and pickupCode.
+          {{
+            t(
+              'Send multipart/form-data with a file field. The response includes a link and pickupCode.',
+            )
+          }}
         </p>
       </div>
     </div>
@@ -108,9 +119,12 @@
 </template>
 
 <script setup>
+import { t, errorMessage } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { adminAPI } from '../services/api'
 import { usePublicConfigStore } from '../stores/publicConfig'
+
+const props = defineProps({ section: { type: String, default: 'all' } })
 
 const config = usePublicConfigStore()
 const registration = ref(false)
@@ -131,7 +145,8 @@ const perform = async (action) => {
   try {
     await action()
   } catch (err) {
-    error.value = err.response?.data?.error || err.message || 'Unable to update settings.'
+    console.warn('Settings request failed:', err.response?.data?.error || err.message)
+    error.value = errorMessage(err, 'Unable to update settings.')
   } finally {
     busy.value = false
   }
@@ -140,11 +155,11 @@ const perform = async (action) => {
 const load = () =>
   perform(async () => {
     const [settings, token] = await Promise.all([
-      adminAPI.getSettings(),
-      adminAPI.getPrivateTokenStatus(),
+      props.section !== 'agent' ? adminAPI.getSettings() : null,
+      props.section !== 'registration' ? adminAPI.getPrivateTokenStatus() : null,
     ])
-    registration.value = settings.data.registration_enabled === 'true'
-    configured.value = token.data.configured === true
+    if (settings) registration.value = settings.data.registration_enabled === 'true'
+    if (token) configured.value = token.data.configured === true
     ready.value = true
   })
 
@@ -181,7 +196,7 @@ const saveKey = () =>
   })
 
 const clearKey = async () => {
-  if (!window.confirm('Remove the managed upload key? Agents using it will lose upload access.'))
+  if (!window.confirm(t('Remove the managed upload key? Agents using it will lose upload access.')))
     return
   await perform(async () => {
     const { data } = await adminAPI.setPrivateToken('')

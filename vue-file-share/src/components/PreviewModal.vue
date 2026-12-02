@@ -3,6 +3,7 @@
     v-if="show"
     class="fixed inset-0 z-50 flex items-center justify-center px-4 sm:px-0"
     role="dialog"
+    aria-labelledby="modal-title"
     aria-modal="true"
     style="
       user-select: none;
@@ -43,7 +44,7 @@
           ]"
         >
           <DocumentIcon :class="['h-5 w-5', isAudio ? 'text-blue-400' : 'text-blue-600']" />
-          Preview: <span class="truncate max-w-xs">{{ fileName }}</span>
+          {{ t('Preview:') }} <span class="truncate max-w-xs">{{ fileName }}</span>
         </h3>
         <div class="flex items-center gap-2">
           <!-- Download button -->
@@ -53,10 +54,11 @@
             @click="downloadFile"
           >
             <ArrowDownTrayIcon class="h-4 w-4" />
-            <span>{{ isDownloading ? 'Downloading...' : 'Download' }}</span>
+            <span>{{ isDownloading ? t('Downloading...') : t('Download') }}</span>
           </button>
           <!-- Close button -->
           <button
+            :aria-label="t('Close')"
             class="p-2 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition"
             @click="close"
           >
@@ -86,13 +88,13 @@
           ></div>
           <div class="text-center">
             <h3 :class="['text-sm font-medium', isAudio ? 'text-white' : 'text-gray-900']">
-              {{ isLoading ? 'Generating preview...' : 'Loading content...' }}
+              {{ isLoading ? t('Generating preview...') : t('Loading content...') }}
             </h3>
             <p :class="['text-xs mt-1', isAudio ? 'text-white/70' : 'text-gray-500']">
               {{
                 isLoading
-                  ? 'Please wait while we prepare your file'
-                  : 'Loading media content, this may take a moment'
+                  ? t('Please wait while we prepare your file')
+                  : t('Loading media content, this may take a moment')
               }}
             </p>
           </div>
@@ -104,16 +106,16 @@
             :class="['h-12 w-12 mb-3', isAudio ? 'text-red-400' : 'text-red-500']"
           />
           <h3 :class="['text-base font-semibold', isAudio ? 'text-white' : 'text-gray-900']">
-            Preview failed
+            {{ t('Preview failed') }}
           </h3>
           <p :class="['mt-1 text-sm', isAudio ? 'text-white/70' : 'text-gray-500']">
-            {{ error }}
+            {{ t(error) }}
           </p>
           <button
             class="mt-4 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium shadow hover:from-blue-700 hover:to-purple-700 transition"
             @click="generatePreview"
           >
-            Try again
+            {{ t('Try again') }}
           </button>
         </div>
 
@@ -150,7 +152,7 @@
               <div
                 class="absolute top-2 right-2 text-xs text-gray-400 opacity-50 pointer-events-none select-none"
               >
-                Preview Only
+                {{ t('Preview Only') }}
               </div>
             </div>
           </div>
@@ -225,10 +227,10 @@
               :class="['h-12 w-12 mb-3', isAudio ? 'text-white/40' : 'text-gray-400']"
             />
             <h3 :class="['text-sm font-semibold', isAudio ? 'text-white' : 'text-gray-900']">
-              Preview not available
+              {{ t('Preview not available') }}
             </h3>
             <p :class="['text-xs', isAudio ? 'text-white/70' : 'text-gray-500']">
-              This file type cannot be previewed
+              {{ t('This file type cannot be previewed') }}
             </p>
           </div>
 
@@ -250,7 +252,7 @@
                 ]"
               ></div>
               <p :class="['text-sm', isAudio ? 'text-white' : 'text-gray-600']">
-                Loading content...
+                {{ t('Loading content...') }}
               </p>
             </div>
           </div>
@@ -261,6 +263,7 @@
 </template>
 
 <script setup>
+import { t, errorMessage } from '../i18n'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { filesAPI } from '../services/api'
 import { useToast } from '../composables/useToast'
@@ -362,9 +365,9 @@ const generatePreview = async () => {
       console.log('Non-media file, no content loading needed')
     }
   } catch (err) {
-    const errorMessage = err.response?.data?.error || err.response?.data?.message || err.message
-    error.value = errorMessage
-    showError(errorMessage)
+    console.warn('Preview request failed:', err.response?.data?.error || err.message)
+    error.value = errorMessage(err, 'Preview failed')
+    showError(error.value)
   } finally {
     isLoading.value = false
   }

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { authAPI } from '../services/api'
+import { errorMessage } from '../i18n'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
@@ -61,7 +62,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       return response.data
     } catch (err) {
-      error.value = err.response?.data?.message || 'Login failed'
+      error.value = errorMessage(err, 'Login failed')
       throw err
     } finally {
       isLoading.value = false
@@ -100,7 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       return response.data
     } catch (err) {
-      error.value = err.response?.data?.message || 'Registration failed'
+      error.value = errorMessage(err, 'Registration failed')
       throw err
     } finally {
       isLoading.value = false

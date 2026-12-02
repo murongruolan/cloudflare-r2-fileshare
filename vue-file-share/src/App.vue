@@ -1,11 +1,16 @@
 <template>
   <div id="app">
+    <div v-if="!['/', '/dashboard'].includes(route.path)" class="absolute right-4 top-4 z-40">
+      <LanguageSwitcher />
+    </div>
     <router-view />
   </div>
 </template>
 
 <script setup>
 import { onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import LanguageSwitcher from './components/LanguageSwitcher.vue'
 import { useAuthStore } from './stores/auth'
 import { preloadCriticalComponents } from './utils/componentLoader'
 
@@ -23,6 +28,7 @@ const requestIdleCallback =
   })
 
 const authStore = useAuthStore()
+const route = useRoute()
 
 onMounted(async () => {
   // Initialize authentication state from localStorage
@@ -54,7 +60,7 @@ onMounted(async () => {
     // Prefetch other views that might be needed
     Promise.all([
       import('./views/Login.vue').catch(() => null),
-      import('./components/FileManager.vue').catch(() => null)
+      import('./components/FileManager.vue').catch(() => null),
     ]).then(() => {
       console.debug('Additional components prefetched')
     })

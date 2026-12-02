@@ -11,11 +11,16 @@
           @click="confirmDelete"
         >
           <TrashIcon class="h-4 w-4" />
-          Delete ({{ validSelectedFiles.length }})
+          {{ t('Delete ({count})', { count: validSelectedFiles.length }) }}
         </button>
       </div>
       <div class="text-sm text-gray-600">
-        {{ validSelectedFiles.length }} of {{ files.length }} files selected
+        {{
+          t('{selected} of {total} files selected', {
+            selected: validSelectedFiles.length,
+            total: files.length,
+          })
+        }}
       </div>
     </div>
 
@@ -37,6 +42,7 @@
           type="checkbox"
           :checked="selectedFiles.includes(file.token)"
           :disabled="isFileExpired(file)"
+          :aria-label="t('Select {name}', { name: file.file })"
           class="mt-1 h-4 w-4 text-blue-600 rounded border-gray-300"
           :class="{ 'opacity-50 cursor-not-allowed': isFileExpired(file) }"
           @change="toggleFileSelection(file.token)"
@@ -44,7 +50,7 @@
 
         <!-- File Info -->
         <div class="flex-1 min-w-0">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h3
               class="text-sm font-semibold truncate"
               :class="isFileExpired(file) ? 'text-red-600' : 'text-gray-900'"
@@ -54,31 +60,35 @@
                 v-if="isFileExpired(file)"
                 class="ml-2 text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium"
               >
-                EXPIRED
+                {{ t('Expired') }}
               </span>
             </h3>
             <div class="flex items-center gap-3 text-xs text-gray-500">
-              <span>{{ file.downloads }} downloads</span>
+              <span>{{ t('{count} downloads', { count: file.downloads }) }}</span>
               <span>{{ formatBytes(file.fileSize) }}</span>
             </div>
           </div>
 
-          <div class="mt-1 flex items-center justify-between">
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap gap-4 text-xs text-gray-500">
-              <span v-if="file.remainingDownloads === '∞'"> Unlimited Download</span>
-              <span v-else>{{ file.remainingDownloads }} Download(s) Left</span>
+              <span v-if="file.remainingDownloads === '∞'">{{ t('Unlimited downloads') }}</span>
+              <span v-else>{{
+                t('{count} downloads left', { count: file.remainingDownloads })
+              }}</span>
               <span
-                >Expires: <span v-if="file.expiresAt">{{ formatDate(file.expiresAt) }}</span
-                ><span v-else>Never</span></span
+                >{{ t('Expires:') }}
+                <span v-if="file.expiresAt">{{ formatDate(file.expiresAt) }}</span
+                ><span v-else>{{ t('Never') }}</span></span
               >
-              <span>Created: {{ formatDate(file.createdAt) }}</span>
+              <span>{{ t('Created: {date}', { date: formatDate(file.createdAt) }) }}</span>
               <button
                 v-if="file.pickupCode && !isFileExpired(file)"
                 type="button"
                 class="text-blue-700"
                 @click="copyPickupCode(file.pickupCode)"
               >
-                Pickup code: <strong class="font-mono">{{ file.pickupCode }}</strong> (copy)
+                {{ t('Pickup code') }}: <strong class="font-mono">{{ file.pickupCode }}</strong>
+                {{ t('(copy)') }}
               </button>
             </div>
 
@@ -86,7 +96,7 @@
               <!-- Preview button for media files -->
               <button
                 v-if="isPreviewable(file)"
-                title="Preview file"
+                :title="t('Preview file')"
                 :disabled="isFileExpired(file)"
                 class="p-2 rounded-lg transition"
                 :class="
@@ -100,7 +110,7 @@
               </button>
 
               <button
-                title="Download file"
+                :title="t('Download file')"
                 :disabled="isFileExpired(file)"
                 class="p-2 rounded-lg transition"
                 :class="
@@ -113,7 +123,7 @@
                 <ArrowDownTrayIcon class="h-4 w-4" />
               </button>
               <button
-                title="Copy download link"
+                :title="t('Copy download link')"
                 :disabled="isFileExpired(file)"
                 class="p-2 rounded-lg transition"
                 :class="
@@ -126,14 +136,14 @@
                 <LinkIcon class="h-4 w-4" />
               </button>
               <button
-                title="View file statistics"
+                :title="t('View file statistics')"
                 class="p-2 rounded-lg text-green-600 hover:text-green-800 hover:bg-green-50 transition"
                 @click="viewFileStats(file.token)"
               >
                 <ChartBarIcon class="h-4 w-4" />
               </button>
               <button
-                title="Delete permanently"
+                :title="t('Delete permanently')"
                 :disabled="isFileExpired(file)"
                 class="p-2 rounded-lg transition"
                 :class="
@@ -161,13 +171,12 @@
       >
         <div class="flex flex-col items-center text-center">
           <ExclamationTriangleIcon class="h-10 w-10 text-red-600 mb-3" />
-          <h3 class="text-lg font-bold text-gray-900">Permanently Delete Files</h3>
+          <h3 class="text-lg font-bold text-gray-900">{{ t('Permanently Delete Files') }}</h3>
           <p class="text-sm text-gray-600 mt-1">
-            <span class="font-semibold">{{ filesToDelete.length }}</span> file(s) will be
-            permanently deleted.
+            {{ t('{count} files will be permanently deleted.', { count: filesToDelete.length }) }}
           </p>
           <p class="text-sm text-red-600 mt-2">
-            This action cannot be undone. Files will be completely removed from storage.
+            {{ t('This action cannot be undone. Files will be completely removed from storage.') }}
           </p>
         </div>
         <div class="space-y-3">
@@ -176,7 +185,7 @@
             :disabled="deletingFiles"
             @click="executeDelete"
           >
-            {{ deletingFiles ? 'Deleting...' : 'Permanently Delete' }}
+            {{ deletingFiles ? t('Deleting...') : t('Permanently Delete') }}
           </button>
           <button
             class="w-full px-4 py-2 rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200 transition"
@@ -184,7 +193,7 @@
             :class="{ 'opacity-50 cursor-not-allowed': deletingFiles }"
             @click="cancelDelete"
           >
-            Cancel
+            {{ t('Cancel') }}
           </button>
         </div>
       </div>
@@ -199,8 +208,9 @@
         class="w-full max-w-4xl bg-white rounded-2xl shadow-xl p-6 border border-gray-200 space-y-6"
       >
         <div class="flex justify-between items-center">
-          <h3 class="text-lg font-bold text-gray-900">File Statistics</h3>
+          <h3 class="text-lg font-bold text-gray-900">{{ t('File Statistics') }}</h3>
           <button
+            :aria-label="t('Close')"
             class="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition"
             @click="showStatsModal = false"
           >
@@ -210,7 +220,7 @@
 
         <div v-if="loadingStats" class="text-center py-8">
           <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p class="text-gray-600 mt-2">Loading statistics...</p>
+          <p class="text-gray-600 mt-2">{{ t('Loading statistics...') }}</p>
         </div>
 
         <div v-else-if="fileStats" class="space-y-6">
@@ -219,19 +229,19 @@
             <h4 class="font-medium text-gray-900 mb-2">{{ fileStats.file.filename }}</h4>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
               <div>
-                <span class="text-gray-500">Size:</span>
+                <span class="text-gray-500">{{ t('Size:') }}</span>
                 <span class="font-medium">{{ formatBytes(fileStats.file.file_size) }}</span>
               </div>
               <div>
-                <span class="text-gray-500">Downloads:</span>
+                <span class="text-gray-500">{{ t('Downloads:') }}</span>
                 <span class="font-medium">{{ fileStats.stats.totalDownloads }}</span>
               </div>
               <div>
-                <span class="text-gray-500">Unique IPs:</span>
+                <span class="text-gray-500">{{ t('Unique IPs:') }}</span>
                 <span class="font-medium">{{ fileStats.stats.uniqueIPs }}</span>
               </div>
               <div>
-                <span class="text-gray-500">Data:</span>
+                <span class="text-gray-500">{{ t('Data:') }}</span>
                 <span class="font-medium">{{ formatBytes(fileStats.stats.totalBytes) }}</span>
               </div>
             </div>
@@ -239,7 +249,7 @@
 
           <!-- Recent downloads -->
           <div>
-            <h4 class="font-medium text-gray-900 mb-3">Recent Downloads</h4>
+            <h4 class="font-medium text-gray-900 mb-3">{{ t('Recent Downloads') }}</h4>
             <div
               class="p-4 rounded-lg bg-gray-50 border border-gray-100 max-h-64 overflow-y-auto space-y-2"
             >
@@ -247,7 +257,7 @@
                 v-if="fileStats.recentDownloads.length === 0"
                 class="text-gray-500 text-center py-4 text-sm"
               >
-                No downloads yet
+                {{ t('No downloads yet') }}
               </div>
               <div
                 v-for="download in fileStats.recentDownloads"
@@ -258,7 +268,12 @@
                 <div>
                   <span class="font-medium">{{ download.ip }}</span>
                   <span class="text-gray-500 ml-2">
-                    {{ download.browserInfo?.browser }} on {{ download.browserInfo?.os }}
+                    {{
+                      t('{browser} on {os}', {
+                        browser: download.browserInfo?.browser,
+                        os: download.browserInfo?.os,
+                      })
+                    }}
                   </span>
                 </div>
                 <div class="text-gray-400 text-xs">
@@ -269,6 +284,10 @@
           </div>
         </div>
       </div>
+    </div>
+    <div v-if="files.length === 0" class="py-12 text-center text-gray-500">
+      <p class="font-medium">{{ t('No files yet') }}</p>
+      <p class="mt-2 text-sm">{{ t('Upload a file to start sharing.') }}</p>
     </div>
 
     <!-- Preview Modal -->
@@ -284,6 +303,7 @@
 </template>
 
 <script setup>
+import { t, formatDate as localizedDate, errorMessage } from '../i18n'
 import { ref, computed, watch } from 'vue'
 import { useFilesStore } from '../stores/files'
 import { filesAPI } from '../services/api'
@@ -389,7 +409,10 @@ const executeDelete = async () => {
     const { summary, failedFiles } = result
 
     if (summary.deleted > 0) {
-      showToast(`Successfully permanently deleted ${summary.deleted} file(s)`, 'success')
+      showToast(
+        t('Successfully permanently deleted {count} files', { count: summary.deleted }),
+        'success',
+      )
       // Clear selected files that were successfully deleted
       selectedFiles.value = selectedFiles.value.filter(
         (token) => !filesToDelete.value.includes(token),
@@ -399,15 +422,15 @@ const executeDelete = async () => {
 
     if (summary.failed > 0) {
       console.error('Some deletions failed:', failedFiles)
-      const failedMessages = failedFiles.map((f) => f.error).join(', ')
-      showToast(`Failed to delete ${summary.failed} file(s): ${failedMessages}`, 'error')
+      showToast(t('Failed to delete {count} files', { count: summary.failed }), 'error')
     }
 
     if (summary.deleted === 0 && summary.failed > 0) {
       showToast('All deletion attempts failed', 'error')
     }
   } catch (error) {
-    showToast(`Delete failed: ${error.message}`, 'error')
+    console.warn('Delete failed:', error.response?.data?.error || error.message)
+    showToast(errorMessage(error, 'Delete failed'), 'error')
   } finally {
     deletingFiles.value = false
     showDeleteModal.value = false
@@ -428,7 +451,8 @@ const viewFileStats = async (fileToken) => {
     const response = await filesAPI.getFileStats(fileToken)
     fileStats.value = response.data
   } catch (error) {
-    showToast(`Failed to load statistics: ${error.message}`, 'error')
+    console.warn('Statistics request failed:', error.response?.data?.error || error.message)
+    showToast(errorMessage(error, 'Failed to load statistics'), 'error')
     showStatsModal.value = false
   } finally {
     loadingStats.value = false
@@ -439,7 +463,7 @@ const copyDownloadLink = async (token, filename) => {
   try {
     const downloadUrl = `${window.location.origin}/r/${token}`
     await navigator.clipboard.writeText(downloadUrl)
-    showToast(`Download link copied for ${filename}`, 'success')
+    showToast(t('Download link copied for {name}', { name: filename }), 'success')
   } catch (error) {
     console.error('Failed to copy to clipboard:', error)
     showToast('Failed to copy link to clipboard', 'error')
@@ -468,10 +492,7 @@ const formatBytes = (bytes) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 }
 
-const formatDate = (dateString) => {
-  if (!dateString) return 'Unknown'
-  return new Date(dateString).toLocaleString()
-}
+const formatDate = (dateString) => localizedDate(dateString)
 
 // Preview functionality
 const isPreviewable = (file) => {

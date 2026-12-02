@@ -1,7 +1,9 @@
 // Simplified Turnstile Composable using vue-turnstile library
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useI18n } from '../i18n'
 
 export function useTurnstile(siteKey = null) {
+  const { locale } = useI18n()
   const turnstileToken = ref('')
   const isLoading = ref(true)
   const configurationError =
@@ -34,7 +36,7 @@ export function useTurnstile(siteKey = null) {
   // Handle verification error
   const onError = (errorCode) => {
     console.error('Turnstile error:', errorCode)
-    error.value = `Verification failed: ${errorCode}`
+    error.value = 'Verification failed'
     turnstileToken.value = ''
     isLoading.value = false
   }
@@ -57,12 +59,15 @@ export function useTurnstile(siteKey = null) {
 
   // Get current token
   const getToken = () => turnstileToken.value
+  // Re-render with the new language; never reuse the previous widget's token.
+  watch(locale, resetTurnstile)
 
   // Check if token is valid
   const isTokenValid = () => !!turnstileToken.value && !error.value
 
   return {
     turnstileToken,
+    language: locale,
     widgetKey,
     isLoading,
     error,
