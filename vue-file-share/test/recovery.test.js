@@ -75,7 +75,7 @@ describe('public registration state', () => {
     expect(config.error).toContain('could not be checked')
   })
 
-  it('hides both registration links on the homepage when closed', async () => {
+  it('hides registration on the homepage when closed', async () => {
     mock.getConfig.mockResolvedValue({ data: { registrationEnabled: false } })
     const wrapper = render(Home)
     await flushPromises()
@@ -85,10 +85,15 @@ describe('public registration state', () => {
     wrapper.unmount()
   })
 
-  it('shows registration links when enabled', async () => {
+  it('keeps exactly one login and registration link, both in the header', async () => {
     const wrapper = render(Home)
     await flushPromises()
-    expect(wrapper.findAll('a[href="/register"]')).toHaveLength(2)
+    expect(wrapper.findAll('a[href="/register"]')).toHaveLength(1)
+    expect(wrapper.findAll('a[href="/login"]')).toHaveLength(1)
+    expect(wrapper.find('header a[href="/register"]').exists()).toBe(true)
+    expect(wrapper.find('header a[href="/login"]').exists()).toBe(true)
+    expect(wrapper.find('main a[href="/register"]').exists()).toBe(false)
+    expect(wrapper.find('main a[href="/login"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

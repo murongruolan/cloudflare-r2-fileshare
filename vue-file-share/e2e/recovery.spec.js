@@ -150,6 +150,39 @@ test('closed registration hides entry points and rejects a direct register route
   expect(errors).toEqual([])
 })
 
+test('homepage fits screenshot-sized viewports with no duplicate authentication links', async ({ page }) => {
+  const { state, errors } = await fixture(page, { locale: null })
+  for (const viewport of [{ width: 1920, height: 911 }, { width: 1272, height: 911 }]) {
+    await page.setViewportSize(viewport)
+    for (const registration of [true, false]) {
+      state.registration = registration
+      await page.goto('/')
+      await expect(page.locator('header a[href="/register"]')).toHaveCount(registration ? 1 : 0)
+      await expect(page.locator('a[href="/login"]')).toHaveCount(1)
+      await expect(page.locator('main a[href="/login"], main a[href="/register"]')).toHaveCount(0)
+      // Reserve the full height of a real Turnstile widget, not just the fixture button.
+      await page.addStyleTag({ content: '[data-testid="turnstile-verify"] { height: 65px; }' })
+      for (const language of ['中文', 'EN']) {
+        await page.getByRole('button', { name: language, exact: true }).click()
+        await expect(page.getByTestId('turnstile-verify')).toBeVisible()
+        const dimensions = await page.evaluate(() => ({
+          width: document.documentElement.scrollWidth,
+          height: document.documentElement.scrollHeight,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          overflowY: window.getComputedStyle(document.documentElement).overflowY,
+        }))
+        expect(dimensions.width).toBeLessThanOrEqual(dimensions.viewportWidth)
+        expect(dimensions.height).toBeLessThanOrEqual(dimensions.viewportHeight)
+        expect(dimensions.overflowY).not.toBe('hidden')
+        await expect(page.getByRole('heading', { name: language === '中文' ? '便捷取件' : 'Simple Pickup', exact: true })).toBeInViewport()
+      }
+    }
+  }
+  await screenshot(page, 'home-compact-desktop.png')
+  expect(errors).toEqual([])
+})
+
 test('pickup uses a normalized code and a separate challenge for downloading', async ({ page }) => {
   const { state, errors } = await fixture(page)
   await page.goto('/')

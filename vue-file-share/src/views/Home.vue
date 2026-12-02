@@ -29,7 +29,7 @@
 
     <!-- Hero -->
     <main class="flex-1">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-center">
         <h2 class="text-4xl sm:text-6xl font-extrabold text-gray-900 leading-tight">
           {{ t('Share Files') }}
           <span
@@ -37,28 +37,13 @@
             >{{ t('Securely') }}</span
           >
         </h2>
-        <p class="mt-6 text-lg text-gray-600 max-w-2xl mx-auto">
+        <p class="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">
           {{
             t(
               'Upload, share, and manage your files with ease. Get temporary links, expiration dates, download limits, and real-time stats — all wrapped in modern simplicity.',
             )
           }}
         </p>
-        <div class="mt-10 flex justify-center gap-4">
-          <router-link
-            v-if="config.registrationEnabled"
-            to="/register"
-            class="px-8 py-3 text-lg font-medium rounded-xl text-white bg-gradient-to-r from-blue-600 to-purple-600 shadow-lg hover:scale-105 hover:from-blue-700 hover:to-purple-700 transform transition"
-          >
-            {{ t('Get Started') }}
-          </router-link>
-          <router-link
-            to="/login"
-            class="px-8 py-3 text-lg font-medium rounded-xl text-gray-700 bg-white shadow hover:bg-gray-100 hover:scale-105 transform transition"
-          >
-            {{ t('Sign In') }}
-          </router-link>
-        </div>
         <p v-if="config.error" role="alert" class="mt-4 text-sm text-red-600">
           {{ t(config.error) }}
         </p>
@@ -68,11 +53,11 @@
         >
           {{ t('Public registration is currently closed. Existing accounts can still sign in.') }}
         </p>
-        <div class="mt-12"><PickupForm /></div>
+        <div class="mt-8"><PickupForm /></div>
       </div>
 
       <!-- Features -->
-      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
           <div
             v-for="feature in features"
