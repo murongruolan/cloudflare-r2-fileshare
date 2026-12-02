@@ -1,29 +1,25 @@
 import { archiveExpiredFile, logAuditEvent } from './audit.js';
 
-// ==== Cleanup Helper ====
-
-export async function cleanupExpiredFiles(env) {
+async function cleanupExpiredFiles(env) {
 	try {
 		const currentTime = Date.now();
 		console.log('Cleanup starting at timestamp:', currentTime);
-
-		// Get all expired files from D1 with more details for archiving
+		await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?')
+			.bind(currentTime - 24 * 60 * 60 * 1e3)
+			.run();
 		const { results } = await env.DB.prepare(
 			`
 			SELECT id, filename, owner, key, mime, file_size, created_at, downloads
 			FROM files 
 			WHERE expires_at IS NOT NULL AND expires_at < ? AND is_deleted = 0
-		`
+		`,
 		)
 			.bind(currentTime)
 			.all();
-
 		console.log(`Found ${results.length} expired files to cleanup`);
-
 		let cleanedCount = 0;
 		for (const file of results) {
 			try {
-				// Archive the expired file before deletion
 				await archiveExpiredFile(
 					env,
 					{
@@ -31,19 +27,11 @@ export async function cleanupExpiredFiles(env) {
 						file_size: file.file_size || 0,
 						created_at: file.created_at || currentTime,
 					},
-					'time_expired'
+					'time_expired',
 				);
-
-				// Delete from KV
 				await env.TOKENS.delete(`tokens:${file.id}`);
-
-				// Delete from R2
 				await env.MY_BUCKET.delete(file.key);
-
-				// Mark as deleted in D1 (or hard delete for expired files)
 				await env.DB.prepare('DELETE FROM files WHERE id = ?').bind(file.id).run();
-
-				// Log cleanup action
 				await logAuditEvent(env, {
 					userId: 'system',
 					action: 'cleanup_expired_file',
@@ -56,13 +44,10 @@ export async function cleanupExpiredFiles(env) {
 					},
 					success: true,
 				});
-
 				console.log(`Cleaned up expired file: ${file.id} (${file.filename})`);
 				cleanedCount++;
 			} catch (err) {
 				console.error(`Failed to cleanup file ${file.id}:`, err);
-
-				// Log failed cleanup
 				await logAuditEvent(env, {
 					userId: 'system',
 					action: 'cleanup_expired_file',
@@ -77,8 +62,6 @@ export async function cleanupExpiredFiles(env) {
 				});
 			}
 		}
-
-		// Log overall cleanup summary
 		await logAuditEvent(env, {
 			userId: 'system',
 			action: 'cleanup_job',
@@ -91,12 +74,9 @@ export async function cleanupExpiredFiles(env) {
 			},
 			success: true,
 		});
-
 		return { success: true, cleaned: cleanedCount, found: results.length };
 	} catch (err) {
 		console.error('Cleanup job failed:', err);
-
-		// Log failed cleanup job
 		await logAuditEvent(env, {
 			userId: 'system',
 			action: 'cleanup_job',
@@ -105,7 +85,8 @@ export async function cleanupExpiredFiles(env) {
 			success: false,
 			errorMessage: err.message,
 		});
-
 		return { success: false, error: err.message };
 	}
 }
+
+export { cleanupExpiredFiles };

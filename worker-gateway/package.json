@@ -2,15 +2,17 @@
 	"name": "worker-gateway",
 	"version": "1.0.0",
 	"private": true,
+	"type": "module",
 	"scripts": {
 		"deploy": "wrangler deploy",
 		"dev": "wrangler dev",
 		"start": "wrangler dev",
-		"test": "vitest"
+		"test": "vitest run",
+		"test:watch": "vitest"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-pool-workers": "^0.8.19",
+		"@cloudflare/vitest-pool-workers": "0.9.4",
 		"vitest": "~3.2.0",
-		"wrangler": "^4.38.0"
+		"wrangler": "4.39.0"
 	}
 }

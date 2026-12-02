@@ -8,10 +8,12 @@
 	},
 	"vars": {
 		"ALLOWED_ORIGINS": "https://yourdomain.com,https://your-other-domain.com",
-		"JWT_SECRET": "your-super-secret-jwt-key-generate-a-long-random-string-here",
 		"MAX_FILE_SIZE": "104857600",
 		"DEFAULT_EXPIRY_HOURS": "24",
-		"MAX_DOWNLOADS_DEFAULT": "10"
+		"MAX_DOWNLOADS_DEFAULT": "10",
+		"FRONTEND_URL": "https://yourdomain.com",
+		"TURNSTILE_ENFORCE": "true",
+		"BLOCK_DANGEROUS_UPLOADS": "true"
 	},
 	"r2_buckets": [
 		{

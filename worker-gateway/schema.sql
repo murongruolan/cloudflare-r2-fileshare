@@ -12,12 +12,14 @@ CREATE TABLE IF NOT EXISTS files (
   file_size INTEGER,
   is_deleted INTEGER DEFAULT 0,
   deleted_at INTEGER,
-  deleted_by TEXT
+  deleted_by TEXT,
+  pickup_code TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner);
 CREATE INDEX IF NOT EXISTS idx_files_created_at ON files(created_at);
 CREATE INDEX IF NOT EXISTS idx_files_deleted ON files(is_deleted);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_files_pickup_code ON files(pickup_code);
 
 CREATE TABLE IF NOT EXISTS users (
   username TEXT PRIMARY KEY,
@@ -103,3 +105,16 @@ CREATE INDEX IF NOT EXISTS idx_audit_trail_timestamp ON audit_trail(timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_trail_user_id ON audit_trail(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_trail_action ON audit_trail(action);
 CREATE INDEX IF NOT EXISTS idx_audit_trail_resource ON audit_trail(resource_type, resource_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER DEFAULT (strftime('%s', 'now') * 1000)
+);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  window_start INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_window_start ON rate_limits(window_start);
