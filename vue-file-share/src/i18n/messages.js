@@ -25,9 +25,9 @@ export const zh = {
   'Secure Sharing': '安全分享',
   'Files are protected with unique tokens, optional passwords, and expirations.':
     '专属分享链接与有效期设置，让文件分享更可控。',
-  'Track Downloads': '下载统计',
-  'Monitor downloads and file activity in real-time dashboards.':
-    '在控制台查看下载次数与文件动态。',
+  'Simple Pickup': '便捷取件',
+  'Retrieve files with an 8-character pickup code. No account or long link needed.':
+    '8 位取件码即可取件，无需登录，也不用复制长链接。',
   'Welcome Back': '欢迎回来',
   'Don’t have an account?': '还没有账号？',
   'Create one': '立即注册',

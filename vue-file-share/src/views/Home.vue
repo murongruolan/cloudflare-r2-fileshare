@@ -99,7 +99,7 @@ import { onMounted } from 'vue'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 import PickupForm from '../components/PickupForm.vue'
 import { usePublicConfigStore } from '../stores/publicConfig'
-import { ArrowUpTrayIcon, LockClosedIcon, ChartBarIcon } from '@heroicons/vue/24/outline'
+import { ArrowUpTrayIcon, LockClosedIcon, TicketIcon } from '@heroicons/vue/24/outline'
 
 const config = usePublicConfigStore()
 onMounted(() => config.load(true))
@@ -116,9 +116,9 @@ const features = [
     icon: LockClosedIcon,
   },
   {
-    title: 'Track Downloads',
-    desc: 'Monitor downloads and file activity in real-time dashboards.',
-    icon: ChartBarIcon,
+    title: 'Simple Pickup',
+    desc: 'Retrieve files with an 8-character pickup code. No account or long link needed.',
+    icon: TicketIcon,
   },
 ]
 </script>

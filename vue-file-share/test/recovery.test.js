@@ -93,6 +93,32 @@ describe('public registration state', () => {
   })
 })
 
+describe('homepage features', () => {
+  it('describes public pickup instead of dashboard analytics in both languages', async () => {
+    const wrapper = render(Home)
+    await flushPromises()
+    expect(wrapper.findAll('.grid h3').map((heading) => heading.text())).toEqual([
+      'Easy Upload',
+      'Secure Sharing',
+      'Simple Pickup',
+    ])
+    expect(wrapper.text()).toContain(
+      'Retrieve files with an 8-character pickup code. No account or long link needed.',
+    )
+    expect(wrapper.text()).not.toContain('real-time dashboards')
+    setLocale('zh-CN')
+    await flushPromises()
+    expect(wrapper.findAll('.grid h3').map((heading) => heading.text())).toEqual([
+      '轻松上传',
+      '安全分享',
+      '便捷取件',
+    ])
+    expect(wrapper.text()).toContain('8 位取件码即可取件，无需登录，也不用复制长链接。')
+    expect(wrapper.text()).not.toContain('下载统计')
+    wrapper.unmount()
+  })
+})
+
 describe('pickup form', () => {
   it('requires verification, normalizes the code, and navigates by returned token', async () => {
     mock.pickup.mockResolvedValue({ data: { valid: true, downloadToken: 'file-token' } })
