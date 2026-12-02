@@ -46,7 +46,7 @@ The managed key and an optional `PRIVATE_UPLOAD_TOKEN` Worker secret are indepen
 
 `worker-gateway/migrations/0001_pickup_settings.sql` upgrades an original pre-recovery database. It is not blindly rerunnable: inspect `PRAGMA table_info(files)` first and skip `ALTER TABLE` if `pickup_code` already exists. The current deployed database already contains `pickup_code`, `settings`, and `rate_limits`; do not apply that ALTER to it.
 
-No production database writes, key changes, registration changes, Worker deployment, or Pages deployment were performed during recovery.
+No production database writes, key changes, registration changes, Worker deployment, or Pages deployment were performed during the initial source-recovery stage. The subsequent authorized domain change is recorded below.
 
 ## Backend verification
 
@@ -96,8 +96,23 @@ The local regression matrix is 17 backend runtime tests, 12 frontend component/s
 
 The final 2026-12-02 local rerun passed all 41 checks with no skipped or flaky browser tests. Development browser checks took 14.438 seconds; production-preview checks took 9.478 seconds. Environment validation and `git diff --check` passed, and ignored local build configuration remains outside Git. A credential-prefix/private-key scan of all tracked and non-ignored new files found no matches. Windows workerd temporary-directory cleanup emitted non-fatal EBUSY warnings after the backend tests exited successfully.
 
-## Production boundary
+## Initial production boundary
 
-The Cloudflare API was used only to read the target Worker's code/settings, the target Pages project's metadata, and the target D1 table definitions. The existing Pages assets were also downloaded for recovery. The public Worker URL could not be reached from this workstation (connection reset), and the custom API hostname failed local DNS resolution. A real authenticated production-browser test is therefore still required before rollout.
+During initial source recovery, the Cloudflare API was used only to read the target Worker's code/settings, the target Pages project's metadata, and the target D1 table definitions. The existing Pages assets were also downloaded for recovery. Direct public-API access failed from this workstation. On 2026-12-02, the user's HTTP proxy at 127.0.0.1:10808 restored access; public production smoke checks are now recorded below. A real authenticated production-browser test with the user's existing account remains outstanding.
 
-Keep production on its existing deployment until an explicit release is approved. Reconcile all current Worker bindings, variables, secrets, and CORS origins before any Worker deploy. Do not deploy the example Wrangler configuration over the existing production configuration, and do not rerun the already-applied pickup column migration.
+Reconcile all current Worker bindings, variables, secrets, and CORS origins before any Worker code deploy. Do not deploy the example Wrangler configuration over the existing production configuration, and do not rerun the already-applied pickup column migration.
+
+## Custom API domain and frontend release checkpoint (2026-12-02)
+
+- Existing frontend: `https://pan.mup.ccwu.cc` (Pages project `r2-fileshare`).
+- New backend: `https://api.pan.mup.ccwu.cc`, bound to the existing `r2-fileshare` Worker in zone `mup.ccwu.cc`.
+- Cloudflare issued the hostname certificate; its state is active and HTTPS works without bypassing certificate verification.
+- No Worker code deployment, database migration, user/role update, registration-setting update, or upload-key update was performed. Existing role counts were checked before/after and remain one admin account.
+- The old workers.dev hostname remains enabled while the previous frontend deployment still references it; do not disable it before switching the frontend.
+- Anonymous production checks passed: `/public-config` 200 with the frontend CORS origin, preflight 204, admin endpoints 403 without a session, private upload 401 without a key, pickup 400 without human verification. These checks do not establish authenticated upload/download end-to-end correctness.
+
+The ignored local `.env.production.local` now uses `VITE_API_BASE_URL=https://api.pan.mup.ccwu.cc` and retains the existing public Turnstile site key. Lint, 12 component/state tests, environment validation, production build, and six production-preview browser flows passed again with that configuration. The build contains the new API hostname and no reference to the previous workers.dev API URL.
+
+The user approved publishing the restored frontend. Publication was attempted with the project-local Wrangler 4.39.0, but `GET /accounts/{account}/pages/projects/r2-fileshare/upload-token` returned HTTP 403 / Cloudflare 10000. A direct API request reproduced the same error. The supplied token is active, but it cannot perform this Pages upload operation, which requires Pages Write (dashboard: Account > Cloudflare Pages > Edit). No upload authorization token was issued and no new Pages deployment was created. The existing production deployment remains `dda409bc-e779-42fe-8035-0807fc3c8d56`.
+
+After the account token has the required Pages permission, rebuild from the production environment configuration above and deploy `vue-file-share/dist` to Pages project `r2-fileshare` with its production branch `main`. This Pages branch option does not change the GitHub main branch. Use the user's proxy for Cloudflare access; keep the account token only in the deployment process environment. Verify the deployed frontend's actual API requests target the custom hostname, and leave the existing D1/KV/R2 resources, accounts, roles, and secrets intact.
