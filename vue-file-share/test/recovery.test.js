@@ -103,7 +103,7 @@ describe('homepage features', () => {
       'Simple Pickup',
     ])
     expect(wrapper.text()).toContain(
-      'Retrieve files with an 8-character pickup code. No account or long link needed.',
+      'Quick pickup with an 8-character code. No login required.',
     )
     expect(wrapper.text()).not.toContain('real-time dashboards')
     setLocale('zh-CN')
@@ -113,13 +113,27 @@ describe('homepage features', () => {
       '安全分享',
       '便捷取件',
     ])
-    expect(wrapper.text()).toContain('8 位取件码即可取件，无需登录，也不用复制长链接。')
+    expect(wrapper.text()).toContain('专属链接与有效期，让分享更可控。')
+    expect(wrapper.text()).toContain('8 位取件码快捷取件，无需登录。')
     expect(wrapper.text()).not.toContain('下载统计')
     wrapper.unmount()
   })
 })
 
 describe('pickup form', () => {
+  it('removes the explanation and visible label but keeps a localized accessible name', async () => {
+    const wrapper = render(PickupForm)
+    expect(wrapper.find('label[for="pickup-code"]').exists()).toBe(false)
+    expect(wrapper.findAll('p')).toHaveLength(0)
+    expect(wrapper.get('#pickup-code').attributes('aria-label')).toBe('Pickup code')
+    setLocale('zh-CN')
+    await flushPromises()
+    expect(wrapper.get('#pickup-code').attributes('aria-label')).toBe('取件码')
+    expect(wrapper.text()).not.toContain('输入发送者提供的')
+    expect(wrapper.findAll('p')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('requires verification, normalizes the code, and navigates by returned token', async () => {
     mock.pickup.mockResolvedValue({ data: { valid: true, downloadToken: 'file-token' } })
     const wrapper = render(PickupForm)

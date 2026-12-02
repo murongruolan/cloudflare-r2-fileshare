@@ -23,11 +23,10 @@ export const zh = {
   'Drag and drop or click to select. Supports large files effortlessly.':
     '拖拽或点击选择文件，支持批量上传。',
   'Secure Sharing': '安全分享',
-  'Files are protected with unique tokens, optional passwords, and expirations.':
-    '专属分享链接与有效期设置，让文件分享更可控。',
+  'Dedicated links and expiration dates keep sharing under control.':
+    '专属链接与有效期，让分享更可控。',
   'Simple Pickup': '便捷取件',
-  'Retrieve files with an 8-character pickup code. No account or long link needed.':
-    '8 位取件码即可取件，无需登录，也不用复制长链接。',
+  'Quick pickup with an 8-character code. No login required.': '8 位取件码快捷取件，无需登录。',
   'Welcome Back': '欢迎回来',
   'Don’t have an account?': '还没有账号？',
   'Create one': '立即注册',
@@ -61,8 +60,6 @@ export const zh = {
   'Verification failed': '人机验证失败，请重试',
   'Token expired, please try again': '人机验证已过期，请重新验证',
   'Retrieve a file': '取件码取件',
-  'Enter the 8-character code from the sender. No account or long link needed.':
-    '输入发送者提供的 8 位取件码，无需登录或粘贴长链接。',
   'Pickup code': '取件码',
   'Retrieve file': '取件',
   'Checking...': '正在查找…',

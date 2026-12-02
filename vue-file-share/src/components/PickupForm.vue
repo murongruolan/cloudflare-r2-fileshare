@@ -6,17 +6,12 @@
     <h3 id="pickup-title" class="text-xl font-semibold text-gray-900">
       {{ t('Retrieve a file') }}
     </h3>
-    <p class="mt-2 text-sm text-gray-600">
-      {{ t('Enter the 8-character code from the sender. No account or long link needed.') }}
-    </p>
     <form class="mt-5 space-y-4" @submit.prevent="retrieve">
       <div>
-        <label for="pickup-code" class="block text-sm font-medium text-gray-700">{{
-          t('Pickup code')
-        }}</label>
         <input
           id="pickup-code"
           v-model="code"
+          :aria-label="t('Pickup code')"
           type="text"
           maxlength="8"
           minlength="8"
@@ -25,7 +20,7 @@
           autocapitalize="characters"
           spellcheck="false"
           :disabled="busy"
-          class="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 font-mono text-xl uppercase tracking-widest focus:ring-2 focus:ring-blue-500"
+          class="w-full rounded-lg border border-gray-300 px-4 py-3 font-mono text-xl uppercase tracking-widest focus:ring-2 focus:ring-blue-500"
           placeholder="ABCD2345"
           aria-describedby="pickup-error"
         />

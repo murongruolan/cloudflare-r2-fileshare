@@ -112,12 +112,12 @@ const features = [
   },
   {
     title: 'Secure Sharing',
-    desc: 'Files are protected with unique tokens, optional passwords, and expirations.',
+    desc: 'Dedicated links and expiration dates keep sharing under control.',
     icon: LockClosedIcon,
   },
   {
     title: 'Simple Pickup',
-    desc: 'Retrieve files with an 8-character pickup code. No account or long link needed.',
+    desc: 'Quick pickup with an 8-character code. No login required.',
     icon: TicketIcon,
   },
 ]
