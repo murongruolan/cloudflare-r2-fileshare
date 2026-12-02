@@ -4,7 +4,12 @@ import { ref, computed } from 'vue'
 export function useTurnstile(siteKey = null) {
   const turnstileToken = ref('')
   const isLoading = ref(true)
-  const error = ref('')
+  const configurationError =
+    import.meta.env.PROD && !String(siteKey || import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
+      ? 'Human verification is not configured. Please contact the administrator.'
+      : ''
+  const error = ref(configurationError)
+  const widgetKey = ref(0)
 
   // Get effective site key
   const effectiveSiteKey = computed(() => {
@@ -12,9 +17,8 @@ export function useTurnstile(siteKey = null) {
 
     // Validate and provide fallback
     if (!key || typeof key !== 'string' || !key.trim()) {
-      console.warn('Turnstile site key is missing or invalid. Using development key.')
-      // Use Cloudflare's test site key for development (always passes)
-      key = '1x00000000000000000000FF'
+      // Test keys must never be an implicit production fallback.
+      key = import.meta.env.DEV ? '1x00000000000000000000FF' : ''
     }
 
     return String(key).trim()
@@ -22,7 +26,6 @@ export function useTurnstile(siteKey = null) {
 
   // Handle verification success
   const onVerify = (token) => {
-    console.log('Turnstile verification successful', token)
     turnstileToken.value = token
     error.value = ''
     isLoading.value = false
@@ -47,8 +50,9 @@ export function useTurnstile(siteKey = null) {
   // Reset Turnstile state
   const resetTurnstile = () => {
     turnstileToken.value = ''
-    error.value = ''
+    error.value = configurationError
     isLoading.value = true
+    widgetKey.value++
   }
 
   // Get current token
@@ -59,6 +63,7 @@ export function useTurnstile(siteKey = null) {
 
   return {
     turnstileToken,
+    widgetKey,
     isLoading,
     error,
     effectiveSiteKey,

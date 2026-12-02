@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { usePublicConfigStore } from '../stores/publicConfig'
 import { createOptimizedAsyncComponent } from '../utils/asyncComponents'
 
 const routes = [
@@ -18,7 +19,7 @@ const routes = [
     path: '/register',
     name: 'Register',
     component: createOptimizedAsyncComponent(() => import('../views/Register.vue')),
-    meta: { requiresGuest: true },
+    meta: { requiresGuest: true, requiresRegistration: true },
   },
   {
     path: '/dashboard',
@@ -55,6 +56,12 @@ router.beforeEach(async (to) => {
   // Redirect authenticated users away from guest pages
   if (to.meta.requiresGuest && authStore.isAuthenticated) {
     return { name: 'Dashboard' }
+  }
+
+  if (to.meta.requiresRegistration) {
+    const config = usePublicConfigStore()
+    await config.load(true)
+    if (!config.registrationEnabled) return { name: 'Home' }
   }
 })
 

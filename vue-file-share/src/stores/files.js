@@ -143,6 +143,7 @@ export const useFilesStore = defineStore('files', () => {
             filename: file.name,
             token: response.data.link ? response.data.link.split('/').pop() : `token_${i}`,
             link: response.data.link,
+            pickupCode: response.data.pickupCode,
             size: file.size || 0,
             mime: file.type,
           })

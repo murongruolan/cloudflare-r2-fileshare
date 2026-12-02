@@ -15,6 +15,7 @@
               Login
             </router-link>
             <router-link
+              v-if="config.registrationEnabled"
               to="/register"
               class="px-4 py-2 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-600 to-purple-600 shadow-md hover:from-blue-700 hover:to-purple-700 transition"
             >
@@ -40,6 +41,7 @@
         </p>
         <div class="mt-10 flex justify-center gap-4">
           <router-link
+            v-if="config.registrationEnabled"
             to="/register"
             class="px-8 py-3 text-lg font-medium rounded-xl text-white bg-gradient-to-r from-blue-600 to-purple-600 shadow-lg hover:scale-105 hover:from-blue-700 hover:to-purple-700 transform transition"
           >
@@ -52,6 +54,14 @@
             Sign In
           </router-link>
         </div>
+        <p v-if="config.error" role="alert" class="mt-4 text-sm text-red-600">{{ config.error }}</p>
+        <p
+          v-else-if="config.loaded && !config.registrationEnabled"
+          class="mt-4 text-sm text-gray-600"
+        >
+          Public registration is currently closed. Existing accounts can still sign in.
+        </p>
+        <div class="mt-12"><PickupForm /></div>
       </div>
 
       <!-- Features -->
@@ -77,7 +87,13 @@
 </template>
 
 <script setup>
+import { onMounted } from 'vue'
+import PickupForm from '../components/PickupForm.vue'
+import { usePublicConfigStore } from '../stores/publicConfig'
 import { ArrowUpTrayIcon, LockClosedIcon, ChartBarIcon } from '@heroicons/vue/24/outline'
+
+const config = usePublicConfigStore()
+onMounted(() => config.load(true))
 
 const features = [
   {

@@ -15,10 +15,7 @@ console.log('🔧 API Configuration:', {
 
 // Create axios instance with environment-based configuration
 // Always use the worker URL directly in production, use proxy only in local development
-const baseURL =
-  window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? '/api' // Use proxy in local development only
-    : API_BASE_URL // Use worker URL directly in production
+const baseURL = import.meta.env.DEV ? '/api' : API_BASE_URL.replace(/\/$/, '')
 
 console.log('🌐 Using API baseURL:', baseURL, '| hostname:', window.location.hostname)
 
@@ -48,7 +45,7 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
       window.location.href = '/login'
@@ -62,6 +59,20 @@ export const authAPI = {
   register: (userData) => api.post('/auth/register', userData),
   login: (credentials) => api.post('/auth/login', credentials),
   getProfile: () => api.get('/me'),
+}
+
+export const publicAPI = {
+  getConfig: () => api.get('/public-config'),
+  pickup: (code, turnstileToken) => api.post('/pickup', { code, turnstileToken }),
+}
+
+export const adminAPI = {
+  getSettings: () => api.get('/admin/settings'),
+  updateSettings: (enabled) =>
+    api.post('/admin/settings', { registration_enabled: enabled ? 'true' : 'false' }),
+  getPrivateTokenStatus: () => api.get('/admin/private-token'),
+  setPrivateToken: (token) => api.post('/admin/private-token', { token }),
+  getAudit: (params) => api.get('/admin/audit', { params }),
 }
 
 // Files API
@@ -205,19 +216,14 @@ export const filesAPI = {
     return new Promise((resolve, reject) => {
       const apiToken = localStorage.getItem('token')
 
-      // Build URL with turnstile token if provided
-      let downloadUrl = `${api.defaults.baseURL}/r/${token}`
-      if (turnstileToken) {
-        downloadUrl += `?turnstile=${encodeURIComponent(turnstileToken)}`
-      }
+      const downloadUrl = `${api.defaults.baseURL}/r/${token}`
 
       fetch(downloadUrl, {
         method: 'GET',
         headers: {
           ...(apiToken && { Authorization: `Bearer ${apiToken}` }),
           ...(startByte > 0 && { Range: `bytes=${startByte}-` }),
-          // Remove X-Turnstile-Token header to avoid CORS issues
-          // The token is already in the URL query parameter
+          ...(turnstileToken && { 'X-Turnstile-Token': turnstileToken }),
         },
         signal: abortController?.signal,
       })

@@ -273,6 +273,7 @@
 import { ref, onMounted } from 'vue'
 import { useAuth } from '../stores/auth'
 import { useToast } from '../composables/useToast'
+import { adminAPI } from '../services/api'
 
 const auth = useAuth()
 const { showToast } = useToast()
@@ -302,27 +303,12 @@ const refreshData = async () => {
   error.value = null
 
   try {
-    const queryParams = []
-    queryParams.push(`page=${pagination.value.page}`)
-    queryParams.push(`limit=${pagination.value.limit}`)
-
-    if (filters.value.action) queryParams.push(`action=${encodeURIComponent(filters.value.action)}`)
-    if (filters.value.user) queryParams.push(`user=${encodeURIComponent(filters.value.user)}`)
-
-    const queryString = queryParams.join('&')
-    const url = `/api/admin/audit?${queryString}`
-
-    const response = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${auth.token}`,
-      },
+    const { data } = await adminAPI.getAudit({
+      page: pagination.value.page,
+      limit: pagination.value.limit,
+      action: filters.value.action || undefined,
+      user: filters.value.user || undefined,
     })
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch audit trail')
-    }
-
-    const data = await response.json()
     auditEvents.value = data.auditEvents
     pagination.value = { ...pagination.value, ...data.pagination }
   } catch (err) {

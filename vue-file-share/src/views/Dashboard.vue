@@ -15,7 +15,7 @@
           <!-- Right side -->
           <nav class="flex items-center gap-4">
             <span class="text-gray-700 font-medium">
-              Welcome, <span class="font-semibold">{{ user?.name }}</span>
+              Welcome, <span class="font-semibold">{{ user?.name || user?.username }}</span>
             </span>
             <button
               class="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-600 to-purple-600 shadow-md hover:from-blue-700 hover:to-purple-700 transition"
@@ -36,9 +36,9 @@
         <FileStats ref="fileStatsRef" />
       </div>
 
-      <div class="grid grid-cols-12 gap-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <!-- Files List Section - Left Pane (8/12) -->
-        <div class="col-span-8">
+        <div class="lg:col-span-8 min-w-0">
           <div class="bg-white rounded-lg shadow p-6 h-full">
             <div class="flex items-center justify-between mb-6">
               <h2 class="text-xl font-semibold text-gray-900">Your Files</h2>
@@ -55,7 +55,7 @@
         </div>
 
         <!-- Upload Section - Right Pane (4/12) -->
-        <div class="col-span-4 space-y-8">
+        <div class="lg:col-span-4 min-w-0 space-y-8">
           <div class="bg-white rounded-lg shadow p-6">
             <h2 class="text-xl font-semibold text-gray-900 mb-6">Upload Files</h2>
             <FileUpload @file-uploaded="handleFileUploaded" />
@@ -63,11 +63,15 @@
 
           <!-- Recent Activity Card -->
           <RecentActivity ref="recentActivityRef" />
-
-          <!-- Admin Panel (only for admins) -->
-          <AdminPanel v-if="user?.role === 'admin'" />
         </div>
       </div>
+      <section
+        v-if="user?.role === 'admin'"
+        class="mt-8 grid grid-cols-1 xl:grid-cols-3 gap-8 items-start"
+      >
+        <AdminSettings class="min-w-0" />
+        <AdminPanel class="xl:col-span-2 min-w-0" />
+      </section>
     </main>
   </div>
 </template>
@@ -82,6 +86,7 @@ import FileManager from '../components/FileManager.vue'
 import FileStats from '../components/FileStats.vue'
 import RecentActivity from '../components/RecentActivity.vue'
 import AdminPanel from '../components/AdminPanel.vue'
+import AdminSettings from '../components/AdminSettings.vue'
 import { ChartBarIcon, ArrowRightOnRectangleIcon, ArrowPathIcon } from '@heroicons/vue/24/outline'
 
 const router = useRouter()

@@ -35,6 +35,7 @@ export default [
         FileReader: 'readonly',
         fetch: 'readonly',
         AbortController: 'readonly',
+        crypto: 'readonly',
       },
     },
     rules: {

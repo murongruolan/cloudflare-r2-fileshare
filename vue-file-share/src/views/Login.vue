@@ -18,7 +18,7 @@
         <!-- Heading -->
         <div class="text-center">
           <h2 class="text-xl font-extrabold text-gray-900">Welcome Back</h2>
-          <p class="mt-1 text-sm text-gray-600">
+          <p v-if="config.registrationEnabled" class="mt-1 text-sm text-gray-600">
             Don’t have an account?
             <router-link
               to="/register"
@@ -66,10 +66,13 @@
           <!-- Turnstile -->
           <div v-if="effectiveSiteKey" class="flex justify-center">
             <VueTurnstile
+              :key="widgetKey"
               v-model="turnstileToken"
               :site-key="effectiveSiteKey"
               theme="light"
               size="flexible"
+              @error="onError"
+              @expired="onExpire"
             />
           </div>
           <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
@@ -84,7 +87,7 @@
           <!-- Submit -->
           <button
             type="submit"
-            :disabled="isLoading || (effectiveSiteKey && !turnstileToken)"
+            :disabled="isLoading || !turnstileToken"
             class="w-full flex justify-center items-center gap-2 py-2.5 px-4 rounded-md text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 focus:ring-2 focus:ring-offset-1 focus:ring-blue-500 transition disabled:opacity-60 disabled:cursor-not-allowed"
             :class="{ 'cursor-wait': isLoading }"
           >
@@ -121,9 +124,10 @@
 </template>
 
 <script setup>
-import { reactive, computed } from 'vue'
+import { reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { usePublicConfigStore } from '../stores/publicConfig'
 import { useToast } from '../composables/useToast'
 import { useTurnstile } from '../composables/useTurnstile'
 import { ArrowRightOnRectangleIcon } from '@heroicons/vue/24/outline'
@@ -134,7 +138,17 @@ const authStore = useAuthStore()
 const { error: showError } = useToast()
 
 // Turnstile integration
-const { turnstileToken, error: turnstileError, effectiveSiteKey } = useTurnstile()
+const {
+  turnstileToken,
+  error: turnstileError,
+  effectiveSiteKey,
+  widgetKey,
+  resetTurnstile,
+  onError,
+  onExpire,
+} = useTurnstile()
+const config = usePublicConfigStore()
+onMounted(() => config.load(true))
 
 const form = reactive({
   username: '',
@@ -146,8 +160,9 @@ const isLoading = computed(() => authStore.isLoading)
 const error = computed(() => authStore.error)
 
 const handleLogin = async () => {
+  if (isLoading.value) return
   // Check if Turnstile token is required and present
-  if (effectiveSiteKey.value && !turnstileToken.value) {
+  if (!turnstileToken.value) {
     showError('Please complete the security verification')
     return
   }
@@ -164,7 +179,9 @@ const handleLogin = async () => {
 
     router.replace('/dashboard')
   } catch (err) {
-    showError('Login failed: ' + (err.response?.data?.message || err.message))
+    showError('Login failed: ' + (err.response?.data?.error || err.message))
+  } finally {
+    resetTurnstile()
   }
 }
 </script>

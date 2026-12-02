@@ -29,7 +29,10 @@
         </div>
 
         <!-- Form -->
-        <form class="space-y-3" @submit.prevent="handleRegister">
+        <p v-if="!config.registrationEnabled" role="alert" class="text-sm text-gray-700">
+          Public registration is closed. Existing users can still sign in.
+        </p>
+        <form v-else class="space-y-3" @submit.prevent="handleRegister">
           <div>
             <label for="name" class="block text-xs font-medium text-gray-700">Full Name</label>
             <input
@@ -46,6 +49,10 @@
             <input
               id="username"
               v-model="form.username"
+              minlength="3"
+              maxlength="32"
+              pattern="[a-zA-Z0-9_.\-]{3,32}"
+              autocomplete="username"
               type="text"
               required
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500"
@@ -57,6 +64,9 @@
             <input
               id="password"
               v-model="form.password"
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
               type="password"
               required
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500"
@@ -70,6 +80,9 @@
             <input
               id="confirmPassword"
               v-model="form.confirmPassword"
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
               type="password"
               required
               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500"
@@ -80,10 +93,13 @@
           <!-- Turnstile -->
           <div v-if="effectiveSiteKey" class="flex justify-center">
             <VueTurnstile
+              :key="widgetKey"
               v-model="turnstileToken"
               :site-key="effectiveSiteKey"
               theme="light"
               size="flexible"
+              @error="onError"
+              @expired="onExpire"
             />
           </div>
           <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
@@ -101,7 +117,7 @@
           <!-- Submit -->
           <button
             type="submit"
-            :disabled="isLoading || !isFormValid || (effectiveSiteKey && !turnstileToken)"
+            :disabled="isLoading || !isFormValid || !turnstileToken"
             class="w-full flex justify-center items-center gap-2 py-2.5 px-4 rounded-md text-sm font-semibold text-white bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 focus:ring-2 focus:ring-offset-1 focus:ring-purple-500 transition disabled:opacity-60"
           >
             <UserPlusIcon v-if="!isLoading" class="h-4 w-4" />
@@ -117,6 +133,7 @@
 import { reactive, computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { usePublicConfigStore } from '../stores/publicConfig'
 import { useToast } from '../composables/useToast'
 import { useTurnstile } from '../composables/useTurnstile'
 import { UserPlusIcon } from '@heroicons/vue/24/outline'
@@ -127,7 +144,16 @@ const authStore = useAuthStore()
 const { success, error: showError } = useToast()
 
 // Turnstile integration
-const { turnstileToken, error: turnstileError, effectiveSiteKey } = useTurnstile()
+const {
+  turnstileToken,
+  error: turnstileError,
+  effectiveSiteKey,
+  widgetKey,
+  resetTurnstile,
+  onError,
+  onExpire,
+} = useTurnstile()
+const config = usePublicConfigStore()
 
 const formError = ref('')
 const form = reactive({
@@ -137,17 +163,20 @@ const form = reactive({
   confirmPassword: '',
 })
 
-const { isLoading, error } = authStore
+const isLoading = computed(() => authStore.isLoading)
+const error = computed(() => authStore.error)
 
 const isFormValid = computed(
   () =>
     form.password === form.confirmPassword &&
-    form.password.length >= 6 &&
-    form.username &&
+    form.password.length >= 8 &&
+    form.password.length <= 128 &&
+    /^[a-zA-Z0-9_.-]{3,32}$/.test(form.username) &&
     form.name,
 )
 
 const handleRegister = async () => {
+  if (isLoading.value || !config.registrationEnabled) return
   formError.value = ''
 
   if (form.password !== form.confirmPassword) {
@@ -155,13 +184,13 @@ const handleRegister = async () => {
     return
   }
 
-  if (form.password.length < 6) {
-    formError.value = 'Password must be at least 6 characters long'
+  if (form.password.length < 8 || form.password.length > 128) {
+    formError.value = 'Password must be between 8 and 128 characters long'
     return
   }
 
   // Check if Turnstile token is required and present
-  if (effectiveSiteKey.value && !turnstileToken.value) {
+  if (!turnstileToken.value) {
     formError.value = 'Please complete the security verification'
     return
   }
@@ -176,7 +205,10 @@ const handleRegister = async () => {
     success('Account created successfully!')
     router.push('/dashboard')
   } catch (err) {
-    showError('Registration failed: ' + (err.response?.data?.message || err.message))
+    showError('Registration failed: ' + (err.response?.data?.error || err.message))
+    await config.load(true)
+  } finally {
+    resetTurnstile()
   }
 }
 </script>

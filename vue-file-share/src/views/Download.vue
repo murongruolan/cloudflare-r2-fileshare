@@ -49,27 +49,29 @@
             </div>
           </div>
 
-          <Transition name="fade" mode="out-in">
-            <div v-if="showTurnstile" key="turnstile" class="flex justify-center mb-4">
-              <VueTurnstile
-                v-model="turnstileToken"
-                :site-key="effectiveSiteKey"
-                theme="light"
-                size="flexible"
-              />
-            </div>
+          <div v-if="!isDownloading && effectiveSiteKey" class="flex justify-center mb-4">
+            <VueTurnstile
+              :key="widgetKey"
+              v-model="turnstileToken"
+              :site-key="effectiveSiteKey"
+              theme="light"
+              size="flexible"
+              @error="onError"
+              @expired="onExpire"
+            />
+          </div>
 
-            <div v-else key="download" class="text-center">
-              <button
-                v-if="!isDownloading"
-                class="px-8 py-3 w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-xl shadow-md hover:from-blue-700 hover:to-purple-700 transition-all duration-300 flex items-center justify-center gap-2 transform hover:scale-105"
-                @click="downloadFile"
-              >
-                <ArrowDownTrayIcon class="h-5 w-5" />
-                Download
-              </button>
-            </div>
-          </Transition>
+          <div class="text-center">
+            <button
+              v-if="!isDownloading"
+              :disabled="!turnstileToken"
+              class="px-8 py-3 w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-xl shadow-md hover:from-blue-700 hover:to-purple-700 transition-all duration-300 flex items-center justify-center gap-2 transform hover:scale-105"
+              @click="downloadFile(false)"
+            >
+              <ArrowDownTrayIcon class="h-5 w-5" />
+              Download
+            </button>
+          </div>
 
           <!-- turnstile error -->
           <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
@@ -158,7 +160,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useFilesStore } from '../stores/files'
 import { useToast } from '../composables/useToast'
@@ -182,11 +184,15 @@ const filesStore = useFilesStore()
 const { success, error: showError } = useToast()
 
 // Turnstile integration
-const { turnstileToken, error: turnstileError, effectiveSiteKey } = useTurnstile()
-
-const showDownloadButton = ref(false)
-const isButtonLoading = ref(false)
-const showTurnstile = ref(true)
+const {
+  turnstileToken,
+  error: turnstileError,
+  effectiveSiteKey,
+  widgetKey,
+  resetTurnstile,
+  onError,
+  onExpire,
+} = useTurnstile()
 
 const isLoading = ref(true)
 const isDownloading = ref(false)
@@ -209,31 +215,6 @@ const token = route.params.token
 
 onMounted(() => {
   checkFile()
-
-  // If no Turnstile required, show download button with delay
-  if (!effectiveSiteKey.value) {
-    isButtonLoading.value = true
-    setTimeout(() => {
-      showDownloadButton.value = true
-      isButtonLoading.value = false
-    }, 800) // Slightly shorter delay when no Turnstile
-  }
-})
-
-watch(turnstileToken, (newToken) => {
-  if (newToken) {
-    // Step 1: keep widget for 1.5s
-    setTimeout(() => {
-      showTurnstile.value = false
-      isButtonLoading.value = true
-
-      // Step 2: show spinner for 1s
-      setTimeout(() => {
-        isButtonLoading.value = false
-        showDownloadButton.value = true
-      }, 1000)
-    }, 1500)
-  }
 })
 
 const checkFile = async () => {
@@ -250,7 +231,7 @@ const checkFile = async () => {
 
 const downloadFile = async (useResume = false) => {
   // Check if Turnstile token is required and present
-  if (effectiveSiteKey.value && !turnstileToken.value) {
+  if (isDownloading.value || !turnstileToken.value) {
     showError('Please complete the security verification')
     return
   }
@@ -339,8 +320,9 @@ const downloadFile = async (useResume = false) => {
       showError('Download failed: ' + (err.message || 'Unknown error'))
     }
   } finally {
+    resetTurnstile()
+    isDownloading.value = false
     if (!isPaused.value) {
-      isDownloading.value = false
       downloadAbortController = null
 
       // Clear resume data to free memory

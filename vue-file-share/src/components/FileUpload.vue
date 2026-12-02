@@ -221,34 +221,48 @@
             ></div>
           </div>
         </div>
-
-        <!-- Upload Results -->
-        <div v-if="uploadResults.length > 0 || failedUploads.length > 0" class="pt-2">
-          <div class="text-sm space-y-2">
-            <div v-if="uploadResults.length > 0" class="text-green-600">
-              ✓ Successfully uploaded: {{ uploadResults.length }}
+      </div>
+      <!-- Upload Results -->
+      <div v-if="uploadResults.length > 0 || failedUploads.length > 0" class="pt-2">
+        <div class="text-sm space-y-2">
+          <div v-if="uploadResults.length > 0" class="text-green-600">
+            ✓ Successfully uploaded: {{ uploadResults.length }}
+            <div v-if="uploadResults.length > 0" class="text-xs text-green-700 mt-1 space-y-3">
               <div
-                v-if="uploadResults.length > 0"
-                class="text-xs text-green-500 mt-1 max-h-20 overflow-y-auto"
+                v-for="result in uploadResults"
+                :key="result.filename"
+                class="rounded border border-green-100 bg-green-50 p-3"
               >
-                <div
-                  v-for="result in uploadResults.slice(-3)"
-                  :key="result.filename"
-                  class="truncate"
+                <p class="truncate">{{ result.filename }}</p>
+                <div v-if="result.pickupCode" class="mt-2 flex items-center justify-between gap-2">
+                  <span
+                    >Pickup code:
+                    <strong class="font-mono tracking-widest">{{ result.pickupCode }}</strong></span
+                  >
+                  <button
+                    type="button"
+                    class="text-blue-700 underline"
+                    @click="copyResult(result.pickupCode)"
+                  >
+                    Copy code
+                  </button>
+                </div>
+                <button
+                  v-if="result.link"
+                  type="button"
+                  class="mt-2 text-blue-700 underline"
+                  @click="copyResult(result.link)"
                 >
-                  {{ result.filename }}
-                </div>
-                <div v-if="uploadResults.length > 3" class="text-gray-400">
-                  ...and {{ uploadResults.length - 3 }} more
-                </div>
+                  Copy download link
+                </button>
               </div>
             </div>
-            <div v-if="failedUploads.length > 0" class="text-red-600">
-              ✗ Failed uploads: {{ failedUploads.length }}
-              <div class="text-xs text-red-500 mt-1">
-                <div v-for="failed in failedUploads" :key="failed.filename" class="truncate">
-                  {{ failed.filename }}: {{ failed.error }}
-                </div>
+          </div>
+          <div v-if="failedUploads.length > 0" class="text-red-600">
+            ✗ Failed uploads: {{ failedUploads.length }}
+            <div class="text-xs text-red-500 mt-1">
+              <div v-for="failed in failedUploads" :key="failed.filename" class="truncate">
+                {{ failed.filename }}: {{ failed.error }}
               </div>
             </div>
           </div>
@@ -420,6 +434,15 @@ const clearAllFiles = () => {
 
 const openFileDialog = () => fileInput.value?.click()
 
+const copyResult = async (value) => {
+  try {
+    await navigator.clipboard.writeText(value)
+    success('Copied to clipboard.')
+  } catch {
+    error('Could not copy. Please select and copy the displayed value.')
+  }
+}
+
 const formatFileSize = (bytes) => {
   if (bytes === 0) return '0 Bytes'
   const k = 1024
@@ -460,8 +483,9 @@ const uploadFiles = async () => {
       // Single file upload (existing API)
       currentUploadFile.value = selectedFiles.value[0]
       try {
-        await filesStore.uploadFile(selectedFiles.value[0].file, options)
+        const result = await filesStore.uploadFile(selectedFiles.value[0].file, options)
         uploadResults.value.push({
+          ...result,
           filename: selectedFiles.value[0].name,
           success: true,
         })
@@ -512,13 +536,10 @@ const uploadFiles = async () => {
       }
     }
 
-    // Clear files on successful upload (or mixed results)
+    // Refresh the dashboard after successful or partially successful uploads.
     if (uploadResults.value.length > 0) {
       emit('file-uploaded')
-      // Clear files after a short delay to show results
-      setTimeout(() => {
-        clearAllFiles()
-      }, 3000)
+      // Keep share details visible until the user explicitly clears them.
     }
   } catch (err) {
     error('Upload failed: ' + (err.response?.data?.message || err.message))

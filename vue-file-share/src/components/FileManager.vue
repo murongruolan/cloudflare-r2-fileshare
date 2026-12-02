@@ -72,6 +72,14 @@
                 ><span v-else>Never</span></span
               >
               <span>Created: {{ formatDate(file.createdAt) }}</span>
+              <button
+                v-if="file.pickupCode && !isFileExpired(file)"
+                type="button"
+                class="text-blue-700"
+                @click="copyPickupCode(file.pickupCode)"
+              >
+                Pickup code: <strong class="font-mono">{{ file.pickupCode }}</strong> (copy)
+              </button>
             </div>
 
             <div class="flex items-center gap-2">
@@ -435,6 +443,15 @@ const copyDownloadLink = async (token, filename) => {
   } catch (error) {
     console.error('Failed to copy to clipboard:', error)
     showToast('Failed to copy link to clipboard', 'error')
+  }
+}
+
+const copyPickupCode = async (code) => {
+  try {
+    await navigator.clipboard.writeText(code)
+    showToast('Pickup code copied', 'success')
+  } catch {
+    showToast('Could not copy pickup code', 'error')
   }
 }
 

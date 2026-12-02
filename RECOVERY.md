@@ -53,3 +53,51 @@ No production database writes, key changes, registration changes, Worker deploym
 From `worker-gateway`, run `npm ci` then `npm test`. Tests run against local workerd D1/KV/R2 bindings with mocked Siteverify, never production resources. The test runtime is pinned to `@cloudflare/vitest-pool-workers` 0.9.4 and Wrangler 4.39.0 (from 4.38.0) so the deployed compatibility date `2025-09-23` is actually supported.
 
 The recovery test suite passes 17 runtime tests, including registration closure, admin access, password migration, key hashing/rotation/revocation, private upload, pickup, separate download verification, expiry/quota/deletion rejection, rate limits, storage failures, and unlimited/non-ASCII file downloads.
+
+## Frontend recovery
+
+- Homepage: an inline 8-character pickup form, human verification, normalized codes, useful expiry/rate-limit errors, and navigation to the existing download page.
+- Registration: hide homepage/login signup links while registration is closed; guard direct `/register` navigation; enforce the restored 8-128 character password policy. Configuration errors do not expose a signup form.
+- Administration: load/save the registration switch; report key status; generate, copy, rotate, and remove a managed agent key. New keys are never written to browser storage.
+- Sharing: retain upload results until explicitly cleared; display/copy pickup codes and links for both single and multiple uploads; display codes in the owner's file list.
+- Verification: no implicit production test-key fallback; expired/error/consumed tokens are reset before retries; pickup and download require separate verification tokens. Download verification travels in a header rather than a URL.
+- Deployment compatibility: use the same Axios API base for audit/settings and all other APIs; production preview on localhost still uses the configured production API address.
+- Preserve the existing visual design; make the dashboard columns responsive.
+
+The previous uploaded frontend was not entirely missing these features: its deployed JS already contained a pickup modal and registration configuration calls. The recovery implementation restores maintainable source rather than claiming to recover the exact lost Vue files.
+
+## Frontend checks
+
+From `vue-file-share`:
+
+```sh
+npm ci
+npm run lint
+npm test
+npm run env:validate -- --frontend-only
+npm run build
+```
+
+Configure `VITE_API_BASE_URL` and the real public `VITE_TURNSTILE_SITE_KEY` in an ignored `.env.production.local` (or the build environment). The existing production public values were recovered locally from the deployed assets. No Cloudflare account token is needed to build the frontend.
+
+Browser checks use Playwright's pinned Chromium with API and challenge fixtures. All unrelated outbound browser requests are blocked. These tests never write to production. On this recovery workstation the browser files and reports are under the project's `work` directory:
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = 'F:\cloudflare-r2-fileshare\work\playwright-browsers'
+npx playwright install chromium
+npm run test:e2e
+$env:E2E_PREVIEW = '1'
+npm run test:e2e
+```
+
+The second run exercises the actual production build through `vite preview`, including cross-origin download filename headers. Clear `E2E_PREVIEW` to return to dev-server checks. `PLAYWRIGHT_CHANNEL` optionally selects another installed browser.
+
+The local regression matrix is 17 backend runtime tests, 12 frontend component/state tests, and 6 browser flows each in development and production-preview mode (41 checks). Frontend lint and production build also pass. Worker `wrangler deploy --dry-run` succeeds; its output contains no production bindings and was not deployed.
+
+The final 2026-12-02 local rerun passed all 41 checks with no skipped or flaky browser tests. Development browser checks took 14.438 seconds; production-preview checks took 9.478 seconds. Environment validation and `git diff --check` passed, and ignored local build configuration remains outside Git. A credential-prefix/private-key scan of all tracked and non-ignored new files found no matches. Windows workerd temporary-directory cleanup emitted non-fatal EBUSY warnings after the backend tests exited successfully.
+
+## Production boundary
+
+The Cloudflare API was used only to read the target Worker's code/settings, the target Pages project's metadata, and the target D1 table definitions. The existing Pages assets were also downloaded for recovery. The public Worker URL could not be reached from this workstation (connection reset), and the custom API hostname failed local DNS resolution. A real authenticated production-browser test is therefore still required before rollout.
+
+Keep production on its existing deployment until an explicit release is approved. Reconcile all current Worker bindings, variables, secrets, and CORS origins before any Worker deploy. Do not deploy the example Wrangler configuration over the existing production configuration, and do not rerun the already-applied pickup column migration.

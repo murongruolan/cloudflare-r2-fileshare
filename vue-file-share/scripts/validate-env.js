@@ -7,8 +7,13 @@
  * and provides helpful error messages if any are missing.
  */
 
-const path = require('path')
-const fs = require('fs')
+import path from 'node:path'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { URL } from 'node:url'
+import { loadEnv } from 'vite'
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 // Required environment variables for frontend
 const REQUIRED_FRONTEND_VARS = ['VITE_API_BASE_URL', 'VITE_TURNSTILE_SITE_KEY']
@@ -45,17 +50,8 @@ function loadEnvFile(filePath) {
 function validateFrontendEnv() {
   console.log('🔍 Validating Frontend Environment Variables...\n')
 
-  const envPath = path.join(__dirname, '.env')
-  const examplePath = path.join(__dirname, '.env.example')
-
-  if (!fs.existsSync(envPath)) {
-    console.error('❌ Missing .env file!')
-    console.log('💡 Copy .env.example to .env and configure your variables:')
-    console.log('   cp .env.example .env')
-    return false
-  }
-
-  const env = loadEnvFile(envPath)
+  const examplePath = path.join(projectRoot, '.env.example')
+  const env = { ...loadEnv('production', projectRoot, ''), ...process.env }
   const example = loadEnvFile(examplePath)
 
   let isValid = true
@@ -71,6 +67,17 @@ function validateFrontendEnv() {
       console.log(`✅ ${varName}: ${env[varName]}`)
     }
   })
+  if (/^[123]x0+/.test(env.VITE_TURNSTILE_SITE_KEY || '')) {
+    console.error('Production must use a real Turnstile site key, not a test key.')
+    isValid = false
+  }
+  try {
+    const api = new URL(env.VITE_API_BASE_URL)
+    if (!['http:', 'https:'].includes(api.protocol)) throw new Error('Invalid protocol')
+  } catch {
+    console.error('VITE_API_BASE_URL must be an absolute HTTP(S) URL.')
+    isValid = false
+  }
 
   // Check optional variables
   Object.entries(OPTIONAL_FRONTEND_VARS).forEach(([varName, defaultValue]) => {
@@ -84,7 +91,7 @@ function validateFrontendEnv() {
 function validateBackendEnv() {
   console.log('\n🔍 Validating Backend Environment Variables...\n')
 
-  const backendPath = path.join(__dirname, '..', 'worker-gateway')
+  const backendPath = path.resolve(projectRoot, '..', 'worker-gateway')
   const devVarsPath = path.join(backendPath, '.dev.vars')
   const wranglerPath = path.join(backendPath, 'wrangler.jsonc')
 
@@ -106,11 +113,11 @@ function validateBackendEnv() {
       console.log('✅ JWT_SECRET: configured')
     }
 
-    if (!devVars.CORS_ORIGIN) {
-      console.error('❌ CORS_ORIGIN is missing')
+    if (!devVars.ALLOWED_ORIGINS) {
+      console.error('❌ ALLOWED_ORIGINS is missing')
       isValid = false
     } else {
-      console.log(`✅ CORS_ORIGIN: ${devVars.CORS_ORIGIN}`)
+      console.log(`✅ ALLOWED_ORIGINS: ${devVars.ALLOWED_ORIGINS}`)
     }
   }
 
@@ -131,11 +138,14 @@ function main() {
   console.log('🚀 R2 File Share Environment Validation\n')
 
   const frontendValid = validateFrontendEnv()
-  const backendValid = validateBackendEnv()
+  const frontendOnly = process.argv.includes('--frontend-only')
+  const backendValid = frontendOnly || validateBackendEnv()
 
   console.log('\n📊 Validation Summary:')
   console.log(`Frontend: ${frontendValid ? '✅ Valid' : '❌ Invalid'}`)
-  console.log(`Backend: ${backendValid ? '✅ Valid' : '❌ Invalid'}`)
+  console.log(
+    `Backend: ${frontendOnly ? 'Skipped (--frontend-only)' : backendValid ? '✅ Valid' : '❌ Invalid'}`,
+  )
 
   if (frontendValid && backendValid) {
     console.log('\n🎉 All environment variables are properly configured!')
@@ -146,6 +156,4 @@ function main() {
   }
 }
 
-if (require.main === module) {
-  main()
-}
+main()

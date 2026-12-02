@@ -16,8 +16,11 @@ export default defineConfig(({ mode }) => {
       // HTML environment variable replacement
       {
         name: 'html-transform',
-        transformIndexHtml(html) {
-          return html.replace(/%VITE_APP_TITLE%/g, env.VITE_APP_TITLE || 'R2 File Share')
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            return html.replace(/%VITE_APP_TITLE%/g, env.VITE_APP_TITLE || 'R2 File Share')
+          },
         },
       },
     ],
