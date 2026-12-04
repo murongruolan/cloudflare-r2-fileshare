@@ -271,6 +271,48 @@ without a specific upstream reason. Provider verification/risk logs are requeste
 There is still no successful real-app solve/redeem/replay acceptance. No new unit
 or fixture suite run is claimed for this documentation-only revision.
 
+## Human-test correction and minimal local control (2026-12-05)
+
+The user reports that a fresh manual attempt creates **no new provider log**.
+The earlier roughly 36 pre-challenge blocks cannot explain this new observation:
+some timestamps match our automated checks, and those checks must not be treated
+as evidence that the user's normal browser is blocked. The precise manual failure
+is unresolved. No further real-provider browser automation was run in this step.
+
+Re-read the official `web-sdk.md`, `index.md`, `quickstart.md` and
+`concepts/handling-errors.md`. Added a work-only native HTML control at
+`http://127.0.0.1:5175/__captcha-official/`, independent of Vue, its router,
+`HumanVerification`, and `CaptchalaWidget`. It follows the documented
+loader -> `init({ product: 'bind', ... })` -> callbacks -> `bindTo()` flow.
+It retains our real, rate-limited one-use issuer and the documented renewal hook;
+offline fallback and ordinary automatic retries are disabled. It does not patch
+the SDK, browser APIs, detection signals, vendor requests, or responses.
+
+Opening the page alone does not load the SDK or issue a token. Click **load
+official component**, then **start verification**. The page shows issuer HTTP
+status, loader/core readiness, binding, and the official error-detail fields.
+If a human gets a pass token, it submits through the existing strict local
+`/auth/login` handler using the independent preview account, then checks that
+one replay receives the expected 403. No production login, credential, resource,
+or configuration is used. A callback alone is not reported as end-to-end success.
+
+Diagnostic records are displayed/copyable and also saved to
+`F:\cloudflare-r2-fileshare\work\captcha-official-events.jsonl`. The loopback-only
+sink enforces the exact Host and Origin, named fields, request-size/event-count
+limits and token redaction. No app secret, raw server/pass token, password, or
+login session is logged. Local implementation and reproducible checks remain in
+the sibling `work` directory: `captcha-official.html`,
+`captcha-official-page.js`, `captcha-official-middleware.mjs`,
+`captcha-official-check.mjs`, and the updated `captcha-preview.mjs`.
+
+Seven explicit-fixture checks pass: success plus replay rejection, SDK refusal,
+issuer 503, issuer 429, loader failure, renewal, and middleware security checks.
+All browser vendor/API traffic in these checks is intercepted; **zero real
+vendor requests** were made. Syntax checks pass. These are diagnostic-tool tests,
+not real-provider acceptance or a rerun of the application's previous full suites.
+The application runtime is unchanged; real human solve/redeem/replay remains
+outstanding. Nothing was deployed, and no verification protection was relaxed.
+
 ## Release checklist (not performed)
 
 1. Confirm the real Captcha.la app hostname allowlist and `server_token_required=true`.

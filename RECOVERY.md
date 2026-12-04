@@ -373,3 +373,23 @@ This release supersedes the local-only status of the preceding UI/agent sections
 - No application-code edit, deployment, credential/configuration change or new
   fixture-test acceptance is claimed. Full details and report locations are in
   `CAPTCHA.md`. Real-app human solve/redeem/replay remains outstanding.
+
+## Manual-test observation and native control (2026-12-05)
+
+- The user's fresh manual attempt did not create a provider log. Earlier
+  automated-risk blocks are not evidence about that attempt. Paused real-vendor
+  browser automation instead of generating more ambiguous provider logs.
+- Rechecked the user-supplied official Markdown documentation. Added an isolated
+  work-only HTML page at `http://127.0.0.1:5175/__captcha-official/`, using the
+  documented loader/init/bindTo flow, real one-use server tokens and the existing
+  strict local login handler. It records each stage, official error details and
+  sanitized diagnostics locally; a successful pass also tests replay rejection.
+  No Vue or application widget/state layer runs on this page.
+- Seven closed-fixture diagnostic checks pass, with no real issuer/verification
+  traffic, plus syntax checks. No claim is made that the manual failure is fixed
+  or that the real provider path passes. See `CAPTCHA.md` for artifact paths and
+  exact acceptance boundaries.
+- Application source, provider security settings, production resources and
+  deployments are unchanged. The preview continues on the same 5175 origin with
+  its separate 8788 API and persisted local state. Work-only diagnostic scripts
+  remain outside the Git repository.
