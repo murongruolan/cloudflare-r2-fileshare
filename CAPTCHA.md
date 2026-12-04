@@ -7,7 +7,10 @@ Real-provider acceptance is still incomplete. The user confirms that the earlies
 `server_token_invalid`, `reason=used`; this is not merely its final retry error.
 Do not explain that manual failure using our earlier automated risk blocks,
 double-clicks, or Vue lifecycle behavior. No code-level cause or repair is proven.
-See the issuer-contract follow-up below. Nothing in this follow-up was deployed.
+See the issuer-contract follow-up below. The dual-provider code was published on
+2026-12-05 with Turnstile still selected; this is not a claim that the real
+Captcha.la first-init fault has been repaired. The reversible production trial
+and exercised rollback are recorded below.
 
 ## Administrator controls
 
@@ -484,7 +487,65 @@ application retry machinery is an evidence-backed fix for the user's first-init
 unchanged. Supplier correlation of the existing manual issuance/init records is
 still needed; the real fault and human solve/redeem/replay remain unresolved.
 
-## Release checklist (not performed)
+## Reversible production trial (2026-12-05)
+
+The user authorized trying the actual production environment with a rollback
+path. Source `af67413229446d6ed5bdd460ce2d1d5fdf23b8c4` was published to the
+existing Worker and Pages project, without changing the administrator's mode.
+The live `/captcha/config?action=login` selects `turnstile`.
+
+- Active Worker version: `9065511b-8702-4ad9-9aae-637f88fbcfdf`.
+- Final Worker deployment: `7f38759d-a5be-4f7f-b8ed-e6130e6571a2`.
+- Production Pages deployment: `4579c325-8045-46a3-8c09-fd07a41ca30e`.
+- Only `CAPTCHALA_APP_KEY` and the encrypted `CAPTCHALA_APP_SECRET` bindings were
+  added. All 11 previous bindings, runtime settings, cleanup schedule and domain
+  switches were fingerprint-checked. No existing secret value was retrieved.
+- No migration, user/role mutation, file operation, transfer-key change,
+  registration setting change, WAF change or provider-policy relaxation occurred.
+
+Rollback was actually exercised, not merely planned. Pages returned to
+`d777417a-818f-4f9a-9ec1-da7ec83581bb`, and Worker traffic returned to version
+`daf5e468-8572-4705-a296-c97d563ab593`. Public responses showed the legacy API
+and the original entry asset SHA-256. Both were then switched back to the new
+release, whose entry/home/admin assets match the tested local build.
+
+The initial rollback verifier incorrectly assumed the script download endpoint
+returned the active version: it still downloaded the newest uploaded module
+after traffic had rolled back. That assertion failed. Live endpoint behavior
+confirmed successful rollback; the verifier was corrected to check the active
+deployment's immutable version ID/ETag separately from latest-upload content.
+The corrected rollback verification and restoration both pass. The first
+transaction record is retained rather than erased.
+
+Fresh pre-release checks pass: 169 isolated workerd tests, 88 frontend tests,
+27 production-preview browser flows, zero-warning lint, frontend environment
+validation, optimized build, Worker dry run and credential scan. Provider/browser
+success paths in those tests use fixtures. Five groups of real anonymous HTTP
+checks pass before release, with Worker only, after publishing, after rollback,
+and after restoration. They verify access rejection, CORS, unchanged registration,
+provider selection and assets, not a successful real human solve or Agent transfer.
+
+Release scripts, backups and reports are under
+`F:\cloudflare-r2-fileshare\work\release-20261205-captcha`. `switch.mjs rollback
+--execute` restores both original code deployments; `switch.mjs restore --execute`
+reactivates this release. Guards reject unknown later deployments/config changes.
+Rollback changes code, not D1/KV/R2 contents; existing rate-limit/audit records and
+an admin-saved `captcha_mode` are not reverted. The old Worker ignores that mode.
+
+For the human test, first log in using CF and keep that admin tab open. Select
+Captcha.la in Site settings, then test one new verification in a separate window.
+If it fails, change back to CF in the retained admin tab. The Captcha.la app's
+hostname allowlist must include `pan.mup.ccwu.cc`; its server-token requirement
+must remain enabled. We have not changed either supplier-side setting.
+
+If failure remains, capture the test time/timezone and the **earliest** init
+request across all vendor hosts: URL, HTTP status, error response and CF-Ray /
+request ID if present. Supplier event details for the same time are useful;
+absence of an event is evidence too. Do not share raw config responses, tokens,
+App Secret, cookies, Authorization headers or an unredacted HAR. The full
+manual solve -> strict backend redemption -> replay rejection is still pending.
+
+## Original release checklist (partially completed; human acceptance pending)
 
 1. Confirm the real Captcha.la app hostname allowlist and `server_token_required=true`.
 2. Store its secret on the existing Worker without replacing any other secret/binding.

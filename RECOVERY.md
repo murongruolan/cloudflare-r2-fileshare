@@ -461,3 +461,38 @@ This release supersedes the local-only status of the preceding UI/agent sections
 - The public hooks do not establish a fix for the manual first-init `used`.
   Supplier-side issuance/consumption correlation remains necessary. No extra
   user clicking was requested, no protection was weakened and nothing deployed.
+
+## Reversible production trial and rollback rehearsal (2026-12-05)
+
+At the user's request, published dual-provider source `af67413` to the existing
+Worker/Pages production targets. This supersedes the earlier local-only status;
+it does **not** supersede the unresolved real Captcha.la acceptance result.
+
+- Final Worker version/deployment: `9065511b-8702-4ad9-9aae-637f88fbcfdf` /
+  `7f38759d-a5be-4f7f-b8ed-e6130e6571a2`.
+- Production Pages: `4579c325-8045-46a3-8c09-fd07a41ca30e`, frontend
+  `https://pan.mup.ccwu.cc`, existing API `https://api.pan.mup.ccwu.cc`.
+- Added the public Captcha.la App Key and its encrypted Worker secret without
+  logging either credential value. All previous 11 bindings/runtime settings,
+  schedules and domain switches are retained. No data migration, user/role/file
+  operation, key rotation, registration/mode change or WAF relaxation was done.
+  Anonymous production configuration confirms Turnstile is still selected.
+- Real rollback restored the old Pages deployment `d777417a-818f-4f9a-9ec1-da7ec83581bb`
+  and Worker version `daf5e468-8572-4705-a296-c97d563ab593`. Legacy API behavior and
+  the original entry hash returned. Restoration of the new release then passed.
+- A first verification assertion incorrectly treated latest-upload script content
+  as active rollback content. It failed after the rollback succeeded; runtime
+  checks confirmed that distinction. The corrected verifier uses active version
+  ID/ETag and preserves latest-upload hashing separately. Original transaction
+  evidence is retained in `work/release-20261205-captcha`.
+- Fresh local checks: 169 backend + 88 frontend + 27 production-preview browser
+  tests, lint, build/environment validation, Worker dry run and secret scan pass.
+  Browser/provider success tests are fixtures. Anonymous live checks pass at all
+  five release/rollback checkpoints, but no real Captcha.la solve was automated,
+  no real user's password/key was extracted and no successful live login/transfer
+  is claimed. Windows workerd temporary cleanup warnings remain non-fatal.
+- Backups, guarded switch/rollback commands and safe record-collection instructions
+  are in `F:\cloudflare-r2-fileshare\work\release-20261205-captcha\OPERATIONS.md`.
+  The user can retain an authenticated admin tab, select Captcha.la and test in a
+  separate window, then switch back to CF if it fails. Real human redemption and
+  replay rejection remain outstanding. See `CAPTCHA.md` for full boundaries.
