@@ -163,3 +163,35 @@ This UI revision has not been deployed to Cloudflare. The previously published P
 - Local preview uses `F:\cloudflare-r2-fileshare\work\local-preview.mjs`: frontend `http://127.0.0.1:5173`, API `http://127.0.0.1:8787`. Its existing local-only storage/account is separate from the smoke test and production; no existing preview key was overwritten for verification. Preview verification bypass remains local-only.
 
 This revision has not been deployed to either Worker or Pages. No production users, roles, keys, settings, bindings, or storage were changed. Key authentication replaces application-level verification only on the exact agent route; any edge challenge and access from the real agent network must be checked separately before a production release. Keep the existing production bindings/secrets and do not deploy the upstream example configuration over the live Worker.
+
+## Production release: shared agent key and bilingual UI (2026-12-04)
+
+The user approved publication and completed scoped Wrangler OAuth authorization.
+Both the Worker and Pages production release now use source commit
+`142423f04efdfd25d8fd12455448fbd9930b2909` on `recovery/rebuild-20261202`.
+This release supersedes the local-only status of the preceding UI/agent sections.
+
+### Worker
+
+- Target: existing `r2-fileshare` Worker and `https://api.pan.mup.ccwu.cc`; published at 20:06:50 Asia/Shanghai.
+- Active deployment: `970bd48a-eb7b-4a29-817f-2c1714618847`; version `daf5e468-8572-4705-a296-c97d563ab593`, 100% traffic.
+- The uploaded 104,666-byte main module was downloaded again and matches local SHA-256 `19ad38aa08d876e48e83a33575f6faa459ec664c5025ef5e17f3914a8909db85`.
+- Before/after fingerprints match for all 11 existing bindings and runtime settings. The compatibility date remains `2025-09-23`; the hourly `0 * * * *` cleanup and subdomain/preview switches are unchanged. The native upload `keep_bindings` mechanism retained variable, D1, KV, R2, and secret bindings without retrieving or re-sending the JWT secret.
+- No schema migration, resource creation, user/role update, registration-setting update, or transfer-key rotation/removal was performed. Existing managed keys continue to be checked through the original D1 setting. Anonymous verification requests produce normal rate-limit/audit entries; they do not create uploads or consume file downloads.
+- Rollback reference: previous deployment `cc7ccf76-9f5f-41f1-a541-582ef0c31fd6`, version `8825d030-c0ac-4380-b3ee-29883e715ffe`. The original downloaded module response and sanitized before/after state are retained under `F:\cloudflare-r2-fileshare\work\release-20261204`.
+
+### Pages
+
+- Target: existing Pages project `r2-fileshare`, production branch label `main`, frontend `https://pan.mup.ccwu.cc`; release completed at 20:08:48 Asia/Shanghai.
+- Deployment: `d777417a-818f-4f9a-9ec1-da7ec83581bb`. This Pages branch label does not change GitHub main; source remains on the independent recovery branch.
+- Included changes: switchable Chinese/English, lazy admin tabs, homepage copy/spacing/card improvements, and shared Agent transfer-key explanations with both code/link download examples.
+- Rebuilt with the existing ignored production environment; the API remains the custom hostname and the real public Turnstile site key is retained. No local verification bypass or test key was published.
+- Live entry `/assets/index-D6-W9Qox.js` matches local SHA-256 `6a69c003c53d61c61ee3044af8d0fe0bcee39b1e32526dd5e846063159b11617`; the admin Dashboard chunk also matches the local build byte-for-byte.
+- Rollback reference: previous production Pages deployment `24ff0e73-4c4b-46b2-9912-057690b8e0a0`.
+
+### Real production verification and remaining boundary
+
+- `F:\cloudflare-r2-fileshare\work\production-smoke-20261204.mjs` passes eight live checks with no API or challenge fixtures: unchanged closed registration/CORS, agent code/link/HEAD authentication rejection, HEAD/Range preflight, preserved public human verification, matching deployed assets, bilingual switching/persistence, deep-link guards, and 390px bilingual layout without horizontal overflow or page exceptions. No requests use the former workers.dev API hostname.
+- Missing agent keys return `401`, an intentionally invalid test key returns `403`, public downloads without verification return `400`, and the new preflight returns `204`. Our workstation requests received application responses rather than edge challenge pages.
+- The previously recorded 119 isolated/local browser tests and nine local HTTP checks remain the authenticated functional evidence for the unchanged application source. This production smoke is anonymous: it does not prove a successful transfer with the user's real key or from the actual agent's network. No production key was requested, extracted, replaced, or logged for testing; no zone/WAF protection was changed.
+- Release artifacts, rollback metadata, hash checks, and live screenshots/reports remain in `F:\cloudflare-r2-fileshare\work`. Use the existing key for a real agent pickup after publication; keep it in the agent's secret configuration and out of chat/URLs.
