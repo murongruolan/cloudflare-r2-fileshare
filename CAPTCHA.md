@@ -51,9 +51,19 @@ enabled, not disabled as a workaround for `server_token_invalid`. A single-use
 server token is not reusable for the whole lifetime of a page: starting another
 challenge can consume another use, even when the previous initialization failed.
 
-The frontend supplies `serverTokenProvider` with `refreshExpired: 'manual'` so a
-rejected/used token can be replaced through the same rate-limited configuration
-endpoint without destroying an SDK recovery already in progress. Renewal is
+The frontend uses a native, translated button and the public popup `verify()` API.
+It deliberately does not call `appendTo()` or `bindTo()`: those mount paths preload
+a challenge and can spend a single-use token before the user clicks. Initializing
+the SDK alone does not start a challenge in the tested vendor build. Double starts
+are disabled while loading/verifying/renewing, and a verified trigger cannot replay
+its proof. Closing an unfinished popup clears proof and permits another click;
+late success callbacks from the closed popup are ignored.
+
+The frontend supplies `serverTokenProvider` with `refreshExpired: 'auto'` so a
+spent token can be replaced before a restart, or a rejected/expired token replaced
+through the same rate-limited endpoint. This option alone did not repair the
+observed preload-failure path; avoiding eager challenge startup is essential. An
+SDK recovery already in progress is not destroyed by its intermediate error. Renewal is
 limited to three extra tokens per widget, with a nine-second deadline, no parallel
 renewal, and cancellation on unmount/reset/locale/action changes. A renewal clears
 any existing proof and never counts as a successful human verification. Repeated
@@ -153,8 +163,10 @@ No production Worker, Pages, WAF, user, role, key, or setting was changed in thi
   SHA-256 token fingerprints, never raw tokens. Actual request order was: initial
   init -> `verify_failed`; another init using the same token -> `reason: used`;
   fresh local issuance -> init using the different fingerprint -> `verify_failed`.
-  The missing renewal hook was a real integration bug and is now fixed. The SDK's
-  in-progress recovery no longer gets destroyed by the generic error handler.
+  The missing renewal hook was a real integration bug fixed in the earlier repair.
+  That repair recovered after `used` but did not prevent preload from spending the
+  initial token. The subsequent click-driven repair below supersedes its manual
+  refresh/mount strategy.
 - The remaining upstream refusal is **not resolved**: the actual SDK reports
   `{code: 'verify_failed', class: 'blocked', retryable: false, willRetry: false}`.
   It is displayed as verification failure, not a script-loading failure. The
@@ -171,6 +183,49 @@ Independent preview: `http://127.0.0.1:5175` (API `127.0.0.1:8788`), started by
 and the real test application configuration. Local demo account: `demo-admin` /
 `LocalPreview2026!`. No production Turnstile secret is copied into this preview;
 Turnstile/Automatic are correctly unavailable until both providers are configured.
+
+## Click-driven single-use repair
+
+- Reproduced two complete attempts (click, refusal, manual retry, click again) with
+  the actual vendor SDK and APIs. Both float/manual and float/auto sent an eager
+  init, another init with the same token (`server_token_invalid`, `reason: used`),
+  then an init with a freshly issued token (`verify_failed`). Simply changing
+  `manual` to `auto` did not prevent that sequence.
+- Focused inspection of the public CDN build explains the difference: its
+  `initChallenge()` increments `serverTokenUses` only after successful init, whereas
+  the observed upstream refusal has already spent the token. Its proactive refresh
+  therefore misses this failed-preload case. This is an observation about the
+  inspected SDK build, not a guarantee about future CDN versions. No vendor SDK,
+  request payload, detection signal, or verification response was patched in the
+  application.
+- Replaced eager float mounting with an application-owned native button calling
+  the public popup API. The uninstrumented real-browser repeat is recorded in
+  `work\captcha-browser-click-live-report.json`: two config requests return distinct
+  token fingerprints, no challenge init occurs before either click, and precisely
+  one init occurs per attempt. Neither returns `used`. The second attempt is
+  keyboard-triggered. No backend validation or issuance limit changed.
+- **Real-provider acceptance is still outstanding:** those fresh requests return
+  `verify_failed`, not a pass token. Login stays disabled and no protected app
+  request is sent. This run does not establish the cause of the vendor refusal or
+  prove that a human can complete solve/redeem/replay. Provider-side verification
+  logs are needed to diagnose that separate refusal; do not label it merely a
+  browser/IP/domain problem without evidence.
+- New regression coverage exercises no eager startup, a refused first attempt
+  followed by a fresh second instance, keyboard startup, double-click suppression,
+  close/reopen renewal, ignored late callbacks, and post-success replay suppression.
+  Fixtures remain explicit simulations, not substitutes for real-provider acceptance.
+- Final checks for this follow-up: **88 frontend unit tests**, **169 workerd
+  tests**, and **27 dev + 27 optimized-production-preview browser tests** pass.
+  ESLint, changed-file formatting, environment validation, build/optimization, and
+  a 140-file source/generated-bundle secret scan pass. No test timeout was increased.
+  The initial native trigger needed an explicit accessible name because its live
+  status text was excluded from the button name; this is fixed. Its interrupted
+  failing run is retained in `work\playwright-results-trigger-label-20261205`.
+  A subsequent focused dev run timed out during the download-route transition;
+  artifacts are retained in `work\playwright-results-popup-timeout-20261205`.
+  The complete 27-case dev rerun then passed with unchanged source and timeouts;
+  no unsupported cause for that isolated timeout is asserted. Windows workerd
+  cleanup emitted non-fatal EBUSY warnings; the test command exited zero.
 
 ## Release checklist (not performed)
 

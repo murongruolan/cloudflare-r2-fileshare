@@ -12,13 +12,17 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function captchala(serverTokenProvider = vi.fn().mockResolvedValue('sct_fresh')) {
+async function captchala(
+  serverTokenProvider = vi.fn().mockResolvedValue('sct_fresh'),
+  start = true,
+) {
   const callbacks = {}
-  const instance = { destroy: vi.fn(), appendTo: vi.fn() }
+  const instance = { destroy: vi.fn(), appendTo: vi.fn(), bindTo: vi.fn(), verify: vi.fn() }
   for (const [method, event] of [
     ['onSuccess', 'success'],
     ['onExpired', 'expired'],
     ['onError', 'error'],
+    ['onClose', 'close'],
   ])
     instance[method] = vi.fn((cb) => {
       callbacks[event] = cb
@@ -37,6 +41,7 @@ async function captchala(serverTokenProvider = vi.fn().mockResolvedValue('sct_fr
   })
   mounted.push(wrapper)
   await flushPromises()
+  if (start) await wrapper.get('button').trigger('click')
   return {
     wrapper,
     instance,
@@ -99,7 +104,9 @@ describe('verification SDK wrappers', () => {
         callbacks.expired = cb
         return instance
       }),
+      onClose: vi.fn(() => instance),
       appendTo: vi.fn(),
+      verify: vi.fn(),
       destroy: vi.fn(),
     }
     const sdk = { init: vi.fn(() => instance) }
@@ -127,10 +134,13 @@ describe('verification SDK wrappers', () => {
         retry: 'never',
         showRetry: false,
         offlineFallback: false,
-        refreshExpired: 'manual',
+        product: 'popup',
+        refreshExpired: 'auto',
         serverTokenProvider: expect.any(Function),
       }),
     )
+    expect(instance.appendTo).not.toHaveBeenCalled()
+    await wrapper.get('button').trigger('click')
     callbacks.success({ token: 'pt_fresh' })
     callbacks.error('rate limited', { class: 'rate_limit', retryAfter: 10 })
     expect(wrapper.emitted('verify')).toEqual([['pt_fresh']])
@@ -206,10 +216,59 @@ describe('verification SDK wrappers', () => {
     const token = await options.serverTokenProvider()
     expect(token).toBe('sct_fresh')
     expect(provider).toHaveBeenCalledTimes(1)
-    expect(wrapper.emitted('invalidate')).toHaveLength(2)
+    expect(wrapper.emitted('invalidate')).toHaveLength(3)
     expect(wrapper.emitted('verify')).toEqual([['pt_old']])
     callbacks.success({ token: 'pt_new' })
     expect(wrapper.emitted('verify')).toEqual([['pt_old'], ['pt_new']])
+  })
+
+  it('never preloads a challenge, starts only once per click, and cannot replay success by clicking again', async () => {
+    const { wrapper, instance, callbacks, provider } = await captchala(undefined, false)
+    expect(instance.appendTo).not.toHaveBeenCalled()
+    expect(instance.bindTo).not.toHaveBeenCalled()
+    expect(instance.verify).not.toHaveBeenCalled()
+    expect(provider).not.toHaveBeenCalled()
+    expect(wrapper.get('button').element.disabled).toBe(false)
+    await wrapper.get('button').trigger('click')
+    await wrapper.get('button').trigger('click')
+    expect(instance.verify).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('button').attributes('aria-busy')).toBe('true')
+    callbacks.success({ token: 'pt_once' })
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    expect(instance.verify).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('button').element.disabled).toBe(true)
+    expect(wrapper.emitted('verify')).toEqual([['pt_once']])
+  })
+
+  it('returns to the trigger after close, rejects late success, and lets the SDK renew before reopening', async () => {
+    const { wrapper, instance, options, callbacks } = await captchala()
+    callbacks.close()
+    callbacks.success({ token: 'pt_after_close' })
+    await flushPromises()
+    expect(wrapper.get('button').element.disabled).toBe(false)
+    expect(wrapper.emitted('verify')).toBeUndefined()
+    await wrapper.get('button').trigger('click')
+    await options.serverTokenProvider()
+    callbacks.success({ token: 'pt_reopened' })
+    callbacks.close()
+    await flushPromises()
+    expect(instance.verify).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('verify')).toEqual([['pt_reopened']])
+    expect(wrapper.get('button').element.disabled).toBe(true)
+  })
+
+  it('does not accept success before the first user gesture and handles a synchronous verify failure', async () => {
+    const { wrapper, instance, callbacks } = await captchala(undefined, false)
+    callbacks.success({ token: 'pt_unsolicited' })
+    expect(wrapper.emitted('verify')).toBeUndefined()
+    instance.verify.mockImplementationOnce(() => {
+      throw new Error('Verification unavailable')
+    })
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('error')).toHaveLength(1)
+    callbacks.success({ token: 'pt_after_failure' })
+    expect(wrapper.emitted('verify')).toBeUndefined()
   })
 
   it('caps renewal at three extra tokens per widget and ignores subsequent SDK success', async () => {

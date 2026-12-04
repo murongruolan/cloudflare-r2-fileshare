@@ -1,8 +1,32 @@
-<template><div ref="container" class="min-h-[65px] w-full" /></template>
+<template>
+  <div class="min-h-[65px] w-full">
+    <button
+      type="button"
+      :aria-label="`${label} (Captcha.la)`"
+      :disabled="!ready || running || renewing || verified"
+      :aria-busy="!ready || running || renewing"
+      class="flex min-h-12 w-full items-center gap-3 rounded-lg border border-gray-300 bg-gray-50 px-3 text-sm text-gray-700 transition-colors hover:border-blue-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-default"
+      :class="{ 'border-green-600 text-green-700': verified }"
+      @click="startVerification"
+    >
+      <CheckCircleIcon v-if="verified" class="h-5 w-5 shrink-0" aria-hidden="true" />
+      <ArrowPathIcon
+        v-else-if="!ready || running || renewing"
+        class="h-5 w-5 shrink-0 motion-safe:animate-spin"
+        aria-hidden="true"
+      />
+      <ShieldCheckIcon v-else class="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span class="flex-1 text-left" role="status">{{ label }}</span>
+      <span class="text-xs text-gray-500">Captcha.la</span>
+    </button>
+  </div>
+</template>
 
 <script setup>
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { ArrowPathIcon, CheckCircleIcon, ShieldCheckIcon } from '@heroicons/vue/24/outline'
 import { loadCaptchala } from '../services/captchaLoader'
+import { useI18n } from '../i18n'
 
 const props = defineProps({
   appKey: { type: String, required: true },
@@ -12,18 +36,47 @@ const props = defineProps({
   language: { type: String, required: true },
 })
 const emit = defineEmits(['verify', 'expired', 'error', 'invalidate'])
-const container = ref(null)
+const { t } = useI18n()
+const ready = ref(false)
+const running = ref(false)
+const renewing = ref(false)
+const verified = ref(false)
+const label = computed(() =>
+  t(
+    verified.value
+      ? 'Verified'
+      : !ready.value
+        ? 'Loading security verification...'
+        : running.value || renewing.value
+          ? 'Verifying...'
+          : 'Click to verify',
+  ),
+)
 let instance
 let alive = true
 let failed = false
+let closed = true
 let renewals = 0
 let renewalController
 
 function fail(detail) {
   if (!alive || failed) return
   failed = true
+  ready.value = false
   renewalController?.abort()
   emit('error', detail)
+}
+
+function startVerification() {
+  if (!alive || failed || !ready.value || running.value || renewing.value || verified.value) return
+  closed = false
+  running.value = true
+  emit('invalidate')
+  try {
+    instance.verify()
+  } catch {
+    fail()
+  }
 }
 
 async function renewServerToken() {
@@ -32,6 +85,8 @@ async function renewServerToken() {
     throw new Error('Verification renewal unavailable')
   }
   renewals++
+  renewing.value = true
+  verified.value = false
   emit('invalidate')
   const controller = new AbortController()
   renewalController = controller
@@ -54,6 +109,7 @@ async function renewServerToken() {
   } finally {
     clearTimeout(timeout)
     if (renewalController === controller) renewalController = undefined
+    renewing.value = false
   }
 }
 
@@ -67,17 +123,29 @@ onMounted(async () => {
       serverTokenProvider: renewServerToken,
       action: props.action,
       lang: props.language,
-      product: 'float',
+      // appendTo/bindTo preload a challenge and can spend a token before a click.
+      // Use the public popup verify() API only in response to our native button.
+      product: 'popup',
       theme: 'light',
       retry: 'never',
       showRetry: false,
       offlineFallback: false,
-      refreshExpired: 'manual',
+      refreshExpired: 'auto',
       maxBusinessRefreshes: 3,
     })
     instance
       .onSuccess((result) => {
-        if (alive && !failed && !renewalController) emit('verify', result?.token)
+        if (alive && !failed && !closed && !renewalController) {
+          running.value = false
+          verified.value = true
+          emit('verify', result?.token)
+        }
+      })
+      .onClose(() => {
+        if (!alive || failed) return
+        closed = true
+        running.value = false
+        if (!verified.value) emit('invalidate')
       })
       .onExpired(() => {
         if (!alive || failed) return
@@ -104,7 +172,7 @@ onMounted(async () => {
               : undefined,
         )
       })
-      .appendTo(container.value)
+    ready.value = true
   } catch {
     fail()
   }

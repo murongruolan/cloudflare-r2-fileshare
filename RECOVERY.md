@@ -312,3 +312,43 @@ This release supersedes the local-only status of the preceding UI/agent sections
   to Git. The independent preview remains `http://127.0.0.1:5175`. This repair is
   local/recovery-branch only: **no Worker/Pages deployment or production-state
   change**.
+
+## Captcha.la click-driven popup follow-up (after c1dda8a)
+
+- Reproduced two full verification lifecycles against the real SDK/API, rather
+  than counting the controlled browser fixtures as vendor acceptance. Float mode
+  eagerly initializes a challenge; after that request spends the token and fails,
+  the user click reuses it and receives `server_token_invalid` / `used`. Testing
+  manual versus auto refresh alone did not prevent this. The inspected CDN build
+  counts successful inits, not the already-consumed failed preload, for its
+  proactive token-renewal decision.
+- Removed eager `appendTo`/`bindTo` mounting. A bilingual, keyboard-operable native
+  trigger now calls the public popup `verify()` API only after a user gesture.
+  Loading, active verification, renewal, and already-verified states suppress
+  double starts. Closing without success clears proof, closed-popup callbacks
+  are ignored, and reopening allows bounded SDK renewal. The existing three-extra-
+  token cap, nine-second deadline, cancellation, config consistency checks, and
+  issuer/vendor cooldown behavior remain in force. Ordinary network retries and
+  offline fallback remain disabled.
+- The uninstrumented real run in
+  `F:\cloudflare-r2-fileshare\work\captcha-browser-click-live-report.json` shows
+  zero init requests before the first click and one init per attempt across two
+  distinct issued-token fingerprints. The second attempt uses Enter. No `used`
+  error remains in that reproduction. **The fresh requests still return upstream
+  `verify_failed`; real human solve/redeem/replay acceptance remains unverified.**
+  The login button stays disabled, and no login request is sent. No claim is made
+  that browser automation, IP, or the domain alone explains that separate refusal.
+- Final regression: **88 frontend unit + 169 workerd tests**, **27 dev + 27
+  optimized production-preview browser tests**, ESLint, changed-file Prettier,
+  frontend env validation, production build/optimization, and a 140-file secret
+  scan pass. Browser success paths remain explicit fixtures. No timeout increased.
+  Initial accessible-name failure artifacts and an isolated focused dev
+  download-route timeout are retained in the two `work\playwright-results-*-
+  20261205` directories documented in `CAPTCHA.md`. After the accessible-name fix,
+  the final complete dev rerun passes without further source changes. Non-fatal
+  workerd EBUSY cleanup warnings did not change the zero exit status.
+- Local preview stays `http://127.0.0.1:5175/login`. This is a local/recovery-branch
+  change only: no Worker/Pages deployment, production setting, user/role, secret,
+  WAF, database schema, or storage change was made. Vendor-side
+  `server_token_required` was not disabled or changed, and `max_uses=1` plus all
+  strict backend validation/replay/rate-limit protections remain unchanged.

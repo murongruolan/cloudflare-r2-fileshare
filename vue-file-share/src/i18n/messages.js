@@ -15,6 +15,9 @@ export const zh = {
   'Verification setting saved. New requests use the selected mode.':
     '验证设置已保存，新请求将使用所选模式。',
   'Loading security verification...': '正在加载人机验证…',
+  'Click to verify': '点击开始验证',
+  'Verifying...': '正在验证…',
+  Verified: '已通过验证',
   'Human verification could not be loaded. Please try again.': '人机验证加载失败，请重试。',
   'Human verification is temporarily unavailable. Please try again later.':
     '人机验证暂时不可用，请稍后重试。',

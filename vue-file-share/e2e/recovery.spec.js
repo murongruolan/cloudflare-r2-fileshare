@@ -26,32 +26,56 @@ const captchalaScript = `
   window.Captchala = {
     init(options) {
       let success, expired, error, container;
+      let close, token = options.serverToken, spent = false;
       const id = ++count;
+      const mountControls = element => {
+        container = element;
+        for (const [name, callback] of [
+          ['verify', () => success({ token: 'pt_browser_' + id })],
+          ['expire', () => expired()],
+          ['error', () => error()],
+          ['reject', () => error('refused', { code: 'verify_failed', class: 'blocked', retryable: false, willRetry: false })],
+          ['close', () => { container.remove(); close(); }],
+          ['renew', async () => {
+            error('used', { code: 'server_token_invalid', class: 'server_token', reason: 'used', retryable: true, willRetry: true });
+            try { token = window.__renewedServerToken = await options.serverTokenProvider(); }
+            catch { error('renewal failed', { class: 'server_token', retryable: false, willRetry: false }); }
+          }],
+        ]) {
+          const button = document.createElement('button');
+          button.type = 'button'; button.textContent = 'Test ' + name;
+          button.dataset.testid = 'captchala-' + name;
+          button.onclick = callback; container.appendChild(button);
+        }
+      };
       const instance = {
         onSuccess(cb) { success = cb; return this; },
         onExpired(cb) { expired = cb; return this; },
         onError(cb) { error = cb; return this; },
+        onClose(cb) { close = cb; return this; },
+        async verify() {
+          try {
+            if (spent) {
+              if (options.refreshExpired !== 'auto') throw new Error('spent token');
+              token = window.__renewedServerToken = await options.serverTokenProvider();
+            }
+            window.__captchaStarts ||= [];
+            window.__captchaStarts.push({ id, token });
+            spent = true;
+            const popup = document.createElement('div');
+            document.body.appendChild(popup);
+            mountControls(popup);
+          } catch { error('token unavailable', { class: 'server_token', retryable: false, willRetry: false }); }
+        },
         appendTo(element) {
-          container = element;
-          for (const [name, callback] of [
-            ['verify', () => success({ token: 'pt_browser_' + id })],
-            ['expire', () => expired()],
-            ['error', () => error()],
-            ['reject', () => error('refused', { code: 'verify_failed', class: 'blocked', retryable: false, willRetry: false })],
-            ['renew', async () => {
-              error('used', { code: 'server_token_invalid', class: 'server_token', reason: 'used', retryable: true, willRetry: true });
-              try { window.__renewedServerToken = await options.serverTokenProvider(); }
-              catch { error('renewal failed', { class: 'server_token', retryable: false, willRetry: false }); }
-            }],
-          ]) {
-            const button = document.createElement('button');
-            button.type = 'button'; button.textContent = 'Test ' + name;
-            button.dataset.testid = 'captchala-' + name;
-            button.onclick = callback; container.appendChild(button);
-          }
+          // Model the vendor's eager preload, so accidentally restoring it is observable.
+          window.__captchaStarts ||= [];
+          window.__captchaStarts.push({ id, token, preload: true });
+          spent = true;
+          mountControls(element);
           return this;
         },
-        destroy() { container?.replaceChildren(); },
+        destroy() { container?.remove(); },
       };
       window.__captchaOptions = options;
       return instance;
@@ -62,12 +86,17 @@ const captchalaScript = `
 const screenshot = (page, name) =>
   page.screenshot({ path: test.info().outputPath(name), fullPage: true, animations: 'disabled' })
 
+const startCaptchala = (page) => page.getByRole('button', { name: /^Click to verify/ }).click()
+
 for (const provider of ['turnstile', 'captchala']) {
   test(`${provider} protects all four public entrypoints with scene-specific proofs`, async ({
     page,
   }) => {
     const { state, errors } = await fixture(page, { mode: provider })
-    const verify = () => page.getByTestId(`${provider}-verify`).click()
+    const verify = async () => {
+      if (provider === 'captchala') await startCaptchala(page)
+      await page.getByTestId(`${provider}-verify`).click()
+    }
     await page.goto('/')
     await page.getByLabel('Pickup code', { exact: true }).fill('abcd2345')
     await verify()
@@ -123,7 +152,11 @@ for (const [country, provider] of [
     await page.goto('/')
     for (const language of ['中文', 'EN']) {
       await page.getByRole('button', { name: language, exact: true }).click()
-      await expect(page.getByTestId(`${provider}-verify`)).toBeVisible()
+      await expect(
+        provider === 'captchala'
+          ? page.getByRole('button', { name: /^(Click to verify|点击开始验证)/ })
+          : page.getByTestId('turnstile-verify'),
+      ).toBeVisible()
       await expect(
         page.getByTestId(`${provider === 'turnstile' ? 'captchala' : 'turnstile'}-verify`),
       ).toHaveCount(0)
@@ -134,6 +167,8 @@ for (const [country, provider] of [
         expect(await page.evaluate(() => window.__captchaOptions)).toMatchObject({
           serverToken: 'sct_browser_fixture',
           action: 'pickup',
+          product: 'popup',
+          refreshExpired: 'auto',
           offlineFallback: false,
         })
     }
@@ -180,6 +215,7 @@ test('Captcha.la network errors and expiration clear the proof and never auto-sw
   state.sdkFault = false
   await page.getByRole('button', { name: 'Retry verification', exact: true }).click()
   await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
+  await startCaptchala(page)
   await page.getByTestId('captchala-verify').click()
   await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeEnabled()
   await page.getByTestId('captchala-expire').click()
@@ -203,7 +239,7 @@ test('rate-limited configuration honors Retry-After and requires manual retry', 
   await expect(page.getByRole('button', { name: 'Retry verification', exact: true })).toBeEnabled()
   expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(1)
   await page.getByRole('button', { name: 'Retry verification', exact: true }).click()
-  await expect(page.getByTestId('captchala-verify')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Click to verify/ })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -215,6 +251,7 @@ test('Captcha.la renews used single-use tokens without enabling the form or remo
   await page.goto('/')
   await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
   const submit = page.getByRole('button', { name: 'Retrieve file', exact: true })
+  await startCaptchala(page)
   await page.getByTestId('captchala-verify').click()
   await expect(submit).toBeEnabled()
   await page.getByTestId('captchala-renew').click()
@@ -242,6 +279,7 @@ test('Captcha.la stops after three renewals instead of minting tokens in a loop'
   const { state, errors } = await fixture(page, { mode: 'captchala' })
   state.rotateTokens = true
   await page.goto('/')
+  await startCaptchala(page)
   for (let n = 2; n <= 4; n++) {
     await page.getByTestId('captchala-renew').click()
     await expect
@@ -262,6 +300,7 @@ test('Captcha.la reports verification refusal without mislabeling it as SDK load
 }) => {
   const { state, errors } = await fixture(page, { mode: 'captchala' })
   await page.goto('/')
+  await startCaptchala(page)
   await page.getByTestId('captchala-reject').click()
   await expect(page.getByRole('alert')).toHaveText('Verification failed')
   await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
@@ -275,6 +314,7 @@ test('Captcha.la renewal preserves issuer cooldown and never submits a previousl
   const { state, errors } = await fixture(page, { mode: 'captchala' })
   await page.goto('/')
   await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
+  await startCaptchala(page)
   await page.getByTestId('captchala-verify').click()
   state.configStatus = 429
   await page.getByTestId('captchala-renew').click()
@@ -285,6 +325,58 @@ test('Captcha.la renewal preserves issuer cooldown and never submits a previousl
   await expect(page.getByTestId('turnstile-verify')).toHaveCount(0)
   state.configStatus = 200
   await expect(page.getByRole('button', { name: 'Retry verification', exact: true })).toBeEnabled()
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(2)
+  expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
+  expect(errors).toEqual([])
+})
+
+test('Captcha.la starts only on a user gesture and uses a fresh instance after a refused first attempt', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  state.rotateTokens = true
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: /^Click to verify/ })
+  await expect(trigger).toBeEnabled()
+  expect(await page.evaluate(() => window.__captchaStarts || [])).toEqual([])
+  await startCaptchala(page)
+  await page.getByTestId('captchala-reject').click()
+  await expect(page.getByRole('alert')).toHaveText('Verification failed')
+  await page.getByRole('button', { name: 'Retry verification', exact: true }).click()
+  await expect(trigger).toBeEnabled()
+  expect(await page.evaluate(() => window.__captchaStarts)).toHaveLength(1)
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('captchala-verify')).toBeVisible()
+  expect(await page.evaluate(() => window.__captchaStarts)).toEqual([
+    { id: 1, token: 'sct_browser_fixture1' },
+    { id: 2, token: 'sct_browser_fixture2' },
+  ])
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
+  await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
+  await page.getByTestId('captchala-verify').click()
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeEnabled()
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(2)
+  expect(errors).toEqual([])
+})
+
+test('Captcha.la close and reopen renews a spent token before the next challenge and blocks double starts', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  state.rotateTokens = true
+  await page.goto('/')
+  await startCaptchala(page)
+  await expect(page.getByRole('button', { name: /^Verifying/ })).toBeDisabled()
+  await page.getByTestId('captchala-close').click()
+  await expect(page.getByRole('button', { name: /^Click to verify/ })).toBeEnabled()
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(1)
+  await startCaptchala(page)
+  await expect(page.getByTestId('captchala-verify')).toBeVisible()
+  expect(await page.evaluate(() => window.__captchaStarts)).toEqual([
+    { id: 1, token: 'sct_browser_fixture1' },
+    { id: 1, token: 'sct_browser_fixture2' },
+  ])
   expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(2)
   expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
   expect(errors).toEqual([])
