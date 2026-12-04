@@ -227,6 +227,50 @@ Turnstile/Automatic are correctly unavailable until both providers are configure
   no unsupported cause for that isolated timeout is asserted. Windows workerd
   cleanup emitted non-fatal EBUSY warnings; the test command exited zero.
 
+## Official-demo comparison (2026-12-05, Asia/Shanghai)
+
+The user still observes several `init`/config requests ending in `used` on the
+local homepage. The exact screenshot session was not accessible to browser tools;
+do not claim the following clean-session reproduction explains all its requests.
+No application runtime code or production configuration was changed in this check.
+
+Downloaded the actual official `server-token.html` and `issue-token.php.txt`,
+rather than relying on the documentation snippet. The PHP example uses JSON and
+`max_uses: 10`; our backend follows the API reference's form encoding and uses 1.
+The official Vue wrapper also does not expose core retry/offline-fallback options,
+so replacing the adapter with that wrapper is not automatically equivalent.
+
+`F:\cloudflare-r2-fileshare\work\captcha-official-compare.mjs` records eight real
+SDK/API scenarios in separate browser contexts, without changing vendor responses:
+
+- Current homepage/pickup: zero init responses before the click, one after it,
+  returning `verify_failed`. An independent Chrome-tool run sees the same one-init
+  failure. The protected pickup button stays disabled.
+- Official HTML with only the application token endpoint and action substituted:
+  eager preload returns `verify_failed`; clicking then returns `used`.
+- Changing only issuer encoding to JSON still returns `verify_failed` then `used`.
+- Changing only that diagnostic JSON issuance from 1 use to 10 returns
+  `verify_failed` twice. This removes the secondary symptom, not the first refusal.
+  The application's actual issuance limit remains 1.
+- Official HTML plus the documented renewal hook: the initial fingerprint
+  `2ed2c9d467104be2` is rejected, reused, then replaced by `0538300107c49408`.
+  Diagnostic-only hashing at serialization confirms the new fingerprint really
+  enters the next init, which still returns `verify_failed`. This observation uses
+  instrumentation; the other baseline runs do not patch page/SDK built-ins.
+- The same official HTML with our register configuration also fails. The official
+  remote demo loads a real challenge under its own configuration; its demo key on
+  loopback instead reports `domain_not_allowed`. These are controls, not evidence
+  that our application's refusal is a domain, network, or automation problem.
+
+All runs use CDN SDK SHA-256
+`8ec1af6f1e8859bccc7ce365c6385152990a6ab5a6f3f7cdede6a0e74d448f59`.
+Reports, downloaded originals and screenshots remain in the sibling `work`
+directory; only token fingerprints are recorded. The explicit remaining blocker
+is the cause of the first real-app `verify_failed`; the SDK reports `blocked`
+without a specific upstream reason. Provider verification/risk logs are requested.
+There is still no successful real-app solve/redeem/replay acceptance. No new unit
+or fixture suite run is claimed for this documentation-only revision.
+
 ## Release checklist (not performed)
 
 1. Confirm the real Captcha.la app hostname allowlist and `server_token_required=true`.

@@ -352,3 +352,24 @@ This release supersedes the local-only status of the preceding UI/agent sections
   WAF, database schema, or storage change was made. Vendor-side
   `server_token_required` was not disabled or changed, and `max_uses=1` plus all
   strict backend validation/replay/rate-limit protections remain unchanged.
+
+## Official Captcha.la demo comparison (2026-12-05, Asia/Shanghai)
+
+- Read and ran the actual official server-token HTML/PHP demo as a baseline.
+  Eight real SDK/API scenarios are recorded by the work-only comparison script.
+  Current clean homepage/pickup sends no pre-click init and one post-click init,
+  but receives `verify_failed`; the user's exact multi-request screenshot session
+  has not been captured and is not claimed resolved.
+- The official HTML with our issued token also reproduces `verify_failed` followed
+  by secondary `used`. Diagnostic JSON issuance with the official example's
+  10-use allowance still gets the original refusal. Thus increasing the allowance
+  is not a fix; no backend limit was changed.
+- A documented-hook control confirms a different renewed token fingerprint enters
+  the subsequent init and is still refused. The official remote demo loads a real
+  challenge using its own app configuration. Neither control establishes the
+  precise reason our application is refused; provider verification/risk logs are
+  needed. No CAPTCHA answer, detection signal, SDK response or protected backend
+  acceptance was bypassed or modified.
+- No application-code edit, deployment, credential/configuration change or new
+  fixture-test acceptance is claimed. Full details and report locations are in
+  `CAPTCHA.md`. Real-app human solve/redeem/replay remains outstanding.
