@@ -18,11 +18,13 @@
       :key="generation"
       :app-key="config.siteKey"
       :server-token="config.serverToken"
+      :server-token-provider="config.serverTokenProvider"
       :action="action"
       :language="locale"
       @verify="(token) => verify('captchala', token)"
       @error="fail"
       @expired="expire"
+      @invalidate="clear"
     />
     <div v-if="error" class="text-sm text-red-600">
       <p role="alert">{{ t(error) }}</p>
@@ -71,9 +73,12 @@ const waitBeforeRetry = (seconds) => {
 }
 const fail = (detail) => {
   clear()
+  controller?.abort()
   config.value = null
   loading.value = false
-  error.value = 'Human verification could not be loaded. Please try again.'
+  error.value = detail?.rejected
+    ? 'Verification failed'
+    : 'Human verification could not be loaded. Please try again.'
   if (detail?.retryAfter) waitBeforeRetry(detail.retryAfter)
 }
 const expire = () => {
@@ -94,6 +99,21 @@ const verify = (provider, token) => {
   emit('update:modelValue', { provider, token })
 }
 
+function readConfig(data, action) {
+  const siteKey =
+    data.siteKey || (data.provider === 'turnstile' ? import.meta.env.VITE_TURNSTILE_SITE_KEY : '')
+  if (
+    !['turnstile', 'captchala'].includes(data.provider) ||
+    typeof siteKey !== 'string' ||
+    !siteKey ||
+    data.action !== action ||
+    (data.provider === 'captchala' &&
+      (typeof data.serverToken !== 'string' || !/^sct_[\w-]{1,2044}$/.test(data.serverToken)))
+  )
+    throw new Error('Invalid verification configuration')
+  return { ...data, siteKey }
+}
+
 async function reset() {
   clear()
   if (cooldown.value) return
@@ -103,19 +123,38 @@ async function reset() {
   config.value = null
   loading.value = true
   error.value = ''
+  const action = props.action
   try {
-    const { data } = await publicAPI.getCaptchaConfig(props.action, controller.signal)
+    const { data } = await publicAPI.getCaptchaConfig(action, controller.signal)
     if (!alive || current !== generation.value) return
-    const siteKey =
-      data.siteKey || (data.provider === 'turnstile' ? import.meta.env.VITE_TURNSTILE_SITE_KEY : '')
-    if (
-      !['turnstile', 'captchala'].includes(data.provider) ||
-      !siteKey ||
-      data.action !== props.action ||
-      (data.provider === 'captchala' && !data.serverToken)
-    )
-      throw new Error('Invalid verification configuration')
-    config.value = { ...data, siteKey }
+    const initial = readConfig(data, action)
+    if (initial.provider === 'captchala') {
+      const seen = new Set([initial.serverToken])
+      initial.serverTokenProvider = async (signal) => {
+        const active = () => alive && current === generation.value && config.value === initial
+        if (!active() || signal.aborted || cooldown.value) throw new Error('Verification canceled')
+        clear()
+        try {
+          const { data } = await publicAPI.getCaptchaConfig(action, signal)
+          if (!active() || signal.aborted) throw new Error('Verification canceled')
+          const fresh = readConfig(data, action)
+          if (
+            fresh.provider !== 'captchala' ||
+            fresh.siteKey !== initial.siteKey ||
+            seen.has(fresh.serverToken)
+          )
+            throw new Error('Verification configuration changed')
+          seen.add(fresh.serverToken)
+          return fresh.serverToken
+        } catch (err) {
+          if (active() && err.response?.status === 429) {
+            waitBeforeRetry(err.response.headers?.['retry-after'])
+          }
+          throw err
+        }
+      }
+    }
+    config.value = initial
   } catch (err) {
     if (!alive || current !== generation.value) return
     error.value = errorMessage(err, 'Human verification could not be loaded. Please try again.')

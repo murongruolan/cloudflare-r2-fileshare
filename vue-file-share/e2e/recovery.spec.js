@@ -37,6 +37,12 @@ const captchalaScript = `
             ['verify', () => success({ token: 'pt_browser_' + id })],
             ['expire', () => expired()],
             ['error', () => error()],
+            ['reject', () => error('refused', { code: 'verify_failed', class: 'blocked', retryable: false, willRetry: false })],
+            ['renew', async () => {
+              error('used', { code: 'server_token_invalid', class: 'server_token', reason: 'used', retryable: true, willRetry: true });
+              try { window.__renewedServerToken = await options.serverTokenProvider(); }
+              catch { error('renewal failed', { class: 'server_token', retryable: false, willRetry: false }); }
+            }],
           ]) {
             const button = document.createElement('button');
             button.type = 'button'; button.textContent = 'Test ' + name;
@@ -201,6 +207,89 @@ test('rate-limited configuration honors Retry-After and requires manual retry', 
   expect(errors).toEqual([])
 })
 
+test('Captcha.la renews used single-use tokens without enabling the form or remounting the widget', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  state.rotateTokens = true
+  await page.goto('/')
+  await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
+  const submit = page.getByRole('button', { name: 'Retrieve file', exact: true })
+  await page.getByTestId('captchala-verify').click()
+  await expect(submit).toBeEnabled()
+  await page.getByTestId('captchala-renew').click()
+  await expect(submit).toBeDisabled()
+  await expect
+    .poll(() => page.evaluate(() => window.__renewedServerToken))
+    .toBe('sct_browser_fixture2')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTestId('captchala-verify')).toBeVisible()
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(2)
+  expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
+  await page.getByTestId('captchala-verify').click()
+  await submit.click()
+  await expect(page).toHaveURL(/\/r\/test-file$/)
+  expect(state.calls.find((c) => c.path === '/pickup').data.captcha).toEqual({
+    provider: 'captchala',
+    token: 'pt_browser_1',
+  })
+  expect(errors).toEqual([])
+})
+
+test('Captcha.la stops after three renewals instead of minting tokens in a loop', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  state.rotateTokens = true
+  await page.goto('/')
+  for (let n = 2; n <= 4; n++) {
+    await page.getByTestId('captchala-renew').click()
+    await expect
+      .poll(() => page.evaluate(() => window.__renewedServerToken))
+      .toBe('sct_browser_fixture' + n)
+  }
+  await page.getByTestId('captchala-renew').click()
+  await expect(page.getByRole('alert')).toContainText('Human verification could not be loaded')
+  await expect(page.getByTestId('captchala-renew')).toHaveCount(0)
+  await expect(page.getByTestId('turnstile-verify')).toHaveCount(0)
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(4)
+  expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
+  expect(errors).toEqual([])
+})
+
+test('Captcha.la reports verification refusal without mislabeling it as SDK loading failure', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  await page.goto('/')
+  await page.getByTestId('captchala-reject').click()
+  await expect(page.getByRole('alert')).toHaveText('Verification failed')
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
+  expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
+  expect(errors).toEqual([])
+})
+
+test('Captcha.la renewal preserves issuer cooldown and never submits a previously valid proof', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  await page.goto('/')
+  await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
+  await page.getByTestId('captchala-verify').click()
+  state.configStatus = 429
+  await page.getByTestId('captchala-renew').click()
+  await expect(
+    page.getByRole('button', { name: 'Please wait before trying again.', exact: true }),
+  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
+  await expect(page.getByTestId('turnstile-verify')).toHaveCount(0)
+  state.configStatus = 200
+  await expect(page.getByRole('button', { name: 'Retry verification', exact: true })).toBeEnabled()
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(2)
+  expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
+  expect(errors).toEqual([])
+})
+
 async function fixture(
   page,
   { registration = true, role = null, locale = 'en', mode = 'turnstile', country = 'US' } = {},
@@ -272,7 +361,15 @@ async function fixture(
                 provider,
                 action: url.searchParams.get('action'),
                 siteKey: 'fixture',
-                ...(provider === 'captchala' ? { serverToken: 'sct_browser_fixture' } : {}),
+                ...(provider === 'captchala'
+                  ? {
+                      serverToken:
+                        'sct_browser_fixture' +
+                        (state.rotateTokens
+                          ? state.calls.filter((c) => c.path === '/captcha/config').length
+                          : ''),
+                    }
+                  : {}),
               }
             : { error: 'Too many requests' }
       } else if (path === '/admin/settings') {

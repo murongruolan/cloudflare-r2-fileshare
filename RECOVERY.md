@@ -270,3 +270,45 @@ This release supersedes the local-only status of the preceding UI/agent sections
 - This revision is committed/pushed only on `recovery/rebuild-20261202` at the user's
   request. **No Worker/Pages deployment, WAF change, user/role mutation, production
   setting change, key rotation, resource replacement, or migration was performed.**
+
+## Captcha.la single-use renewal repair (2026-12-04, Asia/Shanghai)
+
+- Confirmed that `server_token_required` is the provider console's
+  "要求服务端签发 challenge token" switch. It must not be disabled to hide a token
+  reuse error. The Worker still issues 300-second `max_uses=1` tokens with the same
+  IP issuance limit, and no backend acceptance condition changed.
+- Traced real initialization order using token SHA-256 fingerprints only. The SDK
+  started a second initialization with the initial token after `verify_failed`,
+  received `server_token_invalid` / `reason: used`, and originally had no renewal
+  callback. Added the official `serverTokenProvider` hook with manual refresh;
+  real traffic now shows fresh issuance and a different token on its retry.
+- Renewal is capped at three additional tokens per mounted widget, has a nine-second
+  deadline, rejects overlap/repeated tokens/context changes, cancels pending work
+  at teardown, and clears any proof before restarting. An SDK server-token recovery
+  is no longer treated as a terminal error. Issuer 429 cooldowns survive failure,
+  and no renewal result can enable a business action by itself.
+- Verification refusals (`business`/`blocked`) are distinguished from script/network
+  loading errors in both languages. Expiry, provider mismatch, test/offline/degraded
+  tokens, replay prevention, quotas, and Agent-key isolation remain unchanged.
+- Regression: final **85 frontend unit + 169 isolated workerd tests**, **25 dev +
+  25 production-preview Playwright tests**, seven human-verification HTTP smoke
+  scenarios and nine Agent HTTP checks pass. An earlier dev repetition was
+  interrupted after three fixture-flow timeouts. Its artifacts remain in
+  `work\playwright-results-interrupted-20261204`; focused 5-case reruns and final
+  complete 25-case dev/production reruns pass without source changes or increased
+  timeouts. No cause for the interruption is claimed without evidence. ESLint,
+  changed-file formatting, frontend environment/build and secret scanning pass.
+  Browser success paths use explicit fixtures; Windows workerd EBUSY cleanup
+  warnings are non-fatal (exit zero).
+- **Outstanding real-provider acceptance:** a fresh valid server token still gets
+  upstream `verify_failed`. Diagnostic-only callback tracing shows SDK error class
+  `blocked`, `retryable: false`, without a more specific reason in the response.
+  This is independent of the repaired `used` recovery and is not proof that the
+  problem is merely automation. The real submit button remains disabled; no
+  successful human solve/redeem/replay check is claimed. Check the provider's own
+  verification logs and hostname/security configuration before production release.
+- Evidence and temporary diagnostic scripts stay under
+  `F:\cloudflare-r2-fileshare\work`; no raw tokens or secrets were logged or added
+  to Git. The independent preview remains `http://127.0.0.1:5175`. This repair is
+  local/recovery-branch only: **no Worker/Pages deployment or production-state
+  change**.

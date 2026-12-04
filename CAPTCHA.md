@@ -46,6 +46,21 @@ the dashboard requirement, third parties can still call the vendor directly with
 the public App Key and consume challenge quota outside our issuance limit. Issuing
 server tokens locally does not, by itself, prove that vendor-side setting is enabled.
 
+The dashboard labels this switch **"要求服务端签发 challenge token"**. It should be
+enabled, not disabled as a workaround for `server_token_invalid`. A single-use
+server token is not reusable for the whole lifetime of a page: starting another
+challenge can consume another use, even when the previous initialization failed.
+
+The frontend supplies `serverTokenProvider` with `refreshExpired: 'manual'` so a
+rejected/used token can be replaced through the same rate-limited configuration
+endpoint without destroying an SDK recovery already in progress. Renewal is
+limited to three extra tokens per widget, with a nine-second deadline, no parallel
+renewal, and cancellation on unmount/reset/locale/action changes. A renewal clears
+any existing proof and never counts as a successful human verification. Repeated
+tokens and changed provider/app/action are rejected. Issuer `Retry-After` survives
+widget teardown. Ordinary automatic network retries and offline passes stay off;
+the backend continues to issue `max_uses=1` and enforce every validation check.
+
 IP binding on Captcha.la server tokens is intentionally omitted: private relays,
 mobile networks, and split-tunnel proxies can use different egress IPs for this site
 and the vendor. Requests to validation still carry Cloudflare's connecting IP.
@@ -124,11 +139,32 @@ No production Worker, Pages, WAF, user, role, key, or setting was changed in thi
   HEAD downloads and public verification isolation. Both use no production data.
 - `work\captcha-live-check-report.json` records genuine vendor API issuance and
   rejection of a fabricated pass token using the ignored real application configuration.
-- `work\captcha-browser-live-report.json` records genuine CDN SDK and challenge/init
-  requests, not fixtures. The automated local browser received `verify_failed` and
-  `server_token_invalid`; login stayed disabled. A successful real-app human solve
-  and redeem/replay check is **not yet verified**. Do not weaken validation to make
-  this pass, and do not describe the local fixture tests as that evidence.
+- The final source passes **85 frontend unit tests**, **25 dev + 25 optimized-
+  production-preview browser tests**, and the unchanged **169 workerd tests**.
+  An earlier repeated full dev run was interrupted after three fixture-flow
+  timeouts; it is not counted as a passing run. Those failure artifacts are retained
+  in `work\playwright-results-interrupted-20261204`. Focused 5-case dev/production
+  reruns and subsequent complete 25-case dev/production reruns pass without source
+  changes or increased timeouts. No specific cause of that interruption is asserted.
+  ESLint, changed-file Prettier, frontend environment validation, production build,
+  both HTTP smoke scripts, and exact-secret/generated-bundle scanning pass.
+  Browser API/SDK success responses remain explicit fixtures.
+- `work\captcha-token-trace.json` correlates genuine issue/init requests by short
+  SHA-256 token fingerprints, never raw tokens. Actual request order was: initial
+  init -> `verify_failed`; another init using the same token -> `reason: used`;
+  fresh local issuance -> init using the different fingerprint -> `verify_failed`.
+  The missing renewal hook was a real integration bug and is now fixed. The SDK's
+  in-progress recovery no longer gets destroyed by the generic error handler.
+- The remaining upstream refusal is **not resolved**: the actual SDK reports
+  `{code: 'verify_failed', class: 'blocked', retryable: false, willRetry: false}`.
+  It is displayed as verification failure, not a script-loading failure. The
+  vendor response provides no more specific rejection reason. Do not claim this
+  proves automation, bad credentials, or a hostname problem without provider logs.
+  `work\captcha-browser-live-report.json` also records a non-instrumented genuine
+  browser run: no application login was attempted and the submit button stayed
+  disabled. A successful real-app human solve/redeem/replay check is **not yet
+  verified**, in either the headless or visible-browser checks. No validation was
+  weakened to disguise this outstanding acceptance step.
 
 Independent preview: `http://127.0.0.1:5175` (API `127.0.0.1:8788`), started by
 `F:\cloudflare-r2-fileshare\work\captcha-preview.mjs`. It uses separate local state

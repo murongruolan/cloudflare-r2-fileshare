@@ -19,8 +19,8 @@ const widgets = {
     template: '<div data-provider="turnstile" />',
   },
   CaptchalaWidget: {
-    props: ['appKey', 'serverToken', 'action', 'language'],
-    emits: ['verify', 'expired', 'error'],
+    props: ['appKey', 'serverToken', 'serverTokenProvider', 'action', 'language'],
+    emits: ['verify', 'expired', 'error', 'invalidate'],
     template: '<div data-provider="captchala" />',
   },
 }
@@ -56,6 +56,132 @@ afterEach(() => {
 })
 
 describe('human verification lifecycle', () => {
+  it('shows a translated verification refusal instead of claiming the SDK failed to load', async () => {
+    api.getCaptchaConfig.mockResolvedValue(response('captchala'))
+    const wrapper = render()
+    await flushPromises()
+    wrapper.findComponent(widgets.CaptchalaWidget).vm.$emit('error', { rejected: true })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Verification failed')
+    setLocale('zh-CN')
+    await flushPromises()
+    wrapper.findComponent(widgets.CaptchalaWidget).vm.$emit('error', { rejected: true })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('人机验证失败，请重试')
+    expect(last(wrapper)).toBeNull()
+  })
+
+  it('renews a consumed server token in the same widget and clears any existing proof', async () => {
+    api.getCaptchaConfig.mockResolvedValueOnce(response('captchala'))
+    const wrapper = render()
+    await flushPromises()
+    const widget = wrapper.findComponent(widgets.CaptchalaWidget)
+    widget.vm.$emit('verify', 'pt_old')
+    widget.vm.$emit('invalidate')
+    expect(last(wrapper)).toBeNull()
+    api.getCaptchaConfig.mockResolvedValueOnce({
+      data: { ...response('captchala').data, serverToken: 'sct_new' },
+    })
+    const signal = new AbortController().signal
+    await expect(widget.props('serverTokenProvider')(signal)).resolves.toBe('sct_new')
+    await flushPromises()
+    expect(api.getCaptchaConfig).toHaveBeenLastCalledWith('login', signal)
+    expect(wrapper.findComponent(widgets.CaptchalaWidget).vm).toBe(widget.vm)
+    expect(last(wrapper)).toBeNull()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    widget.vm.$emit('verify', 'pt_new')
+    expect(last(wrapper)).toEqual({ provider: 'captchala', token: 'pt_new' })
+  })
+
+  it.each([
+    { serverToken: 'sct_fixture' },
+    { serverToken: 'pt_wrong_type' },
+    { serverToken: 'sct_contains space' },
+    { serverToken: 'sct_' + 'x'.repeat(2045) },
+    { serverToken: 'sct_new', siteKey: 'different-app' },
+    { serverToken: 'sct_new', action: 'register' },
+    { serverToken: 'sct_new', provider: 'turnstile' },
+  ])('rejects a repeated, malformed, or changed renewal config %j', async (overrides) => {
+    api.getCaptchaConfig.mockResolvedValueOnce(response('captchala'))
+    const wrapper = render()
+    await flushPromises()
+    const widget = wrapper.findComponent(widgets.CaptchalaWidget)
+    widget.vm.$emit('verify', 'pt_old')
+    api.getCaptchaConfig.mockResolvedValueOnce({
+      data: { ...response('captchala').data, ...overrides },
+    })
+    await expect(
+      widget.props('serverTokenProvider')(new AbortController().signal),
+    ).rejects.toThrow()
+    expect(last(wrapper)).toBeNull()
+  })
+
+  it('rejects previously renewed tokens as well as the initial server token', async () => {
+    api.getCaptchaConfig.mockResolvedValueOnce(response('captchala'))
+    const wrapper = render()
+    await flushPromises()
+    const renew = wrapper.findComponent(widgets.CaptchalaWidget).props('serverTokenProvider')
+    api.getCaptchaConfig.mockResolvedValue({
+      data: { ...response('captchala').data, serverToken: 'sct_new' },
+    })
+    await expect(renew(new AbortController().signal)).resolves.toBe('sct_new')
+    await expect(renew(new AbortController().signal)).rejects.toThrow('changed')
+    expect(last(wrapper)).toBeNull()
+  })
+
+  it.each(['action', 'reset', 'unmount', 'error', 'abort'])(
+    'discards a delayed server token after %s and cannot renew a stale widget',
+    async (event) => {
+      api.getCaptchaConfig.mockResolvedValueOnce(response('captchala'))
+      const wrapper = render()
+      await flushPromises()
+      const widget = wrapper.findComponent(widgets.CaptchalaWidget)
+      const renew = widget.props('serverTokenProvider')
+      let resolve
+      api.getCaptchaConfig.mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resolve = done
+          }),
+      )
+      const controller = new AbortController()
+      const pending = expect(renew(controller.signal)).rejects.toThrow('canceled')
+      if (event === 'action') await wrapper.setProps({ action: 'pickup' })
+      if (event === 'reset') await wrapper.vm.reset()
+      if (event === 'unmount') wrapper.unmount()
+      if (event === 'error') widget.vm.$emit('error')
+      if (event === 'abort') controller.abort()
+      resolve({ data: { ...response('captchala').data, serverToken: 'sct_late' } })
+      await pending
+      const calls = api.getCaptchaConfig.mock.calls.length
+      await expect(renew(controller.signal)).rejects.toThrow('canceled')
+      expect(api.getCaptchaConfig).toHaveBeenCalledTimes(calls)
+      expect(last(wrapper) ?? null).toBeNull()
+    },
+  )
+
+  it('preserves issuer Retry-After across SDK renewal failure and manual retry', async () => {
+    vi.useFakeTimers()
+    api.getCaptchaConfig.mockResolvedValueOnce(response('captchala'))
+    const wrapper = render()
+    await flushPromises()
+    const widget = wrapper.findComponent(widgets.CaptchalaWidget)
+    api.getCaptchaConfig.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'retry-after': '2' } },
+    })
+    await expect(
+      widget.props('serverTokenProvider')(new AbortController().signal),
+    ).rejects.toMatchObject({ response: { status: 429 } })
+    widget.vm.$emit('error')
+    await flushPromises()
+    expect(wrapper.get('button').element.disabled).toBe(true)
+    await wrapper.vm.reset()
+    expect(api.getCaptchaConfig).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(api.getCaptchaConfig).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('button').element.disabled).toBe(false)
+  })
+
   it.each([undefined, {}, 'x'.repeat(2049)])(
     'clears an existing proof on a malformed Turnstile callback',
     async (token) => {
