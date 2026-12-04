@@ -28,10 +28,10 @@ function getCorsHeaders(origin, env) {
 	const allowedOrigins = getAllowedOrigins(env);
 	const isAllowed = !!origin && allowedOrigins.includes(origin);
 	const headers = {
-		'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-		'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Turnstile-Token, X-Upload-Token, Range',
+		'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, DELETE, OPTIONS',
+		'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Turnstile-Token, X-Upload-Token, Range, If-Range',
 		'Access-Control-Expose-Headers':
-			'Content-Disposition, Content-Length, Content-Range, Accept-Ranges, Retry-After, X-File-Size, X-File-Name, X-Original-Name, X-Is-Executable, X-Remaining-Downloads, X-Expires-In',
+			'Content-Disposition, Content-Length, Content-Range, Accept-Ranges, ETag, Retry-After, X-File-Size, X-File-Name, X-Original-Name, X-Is-Executable, X-Remaining-Downloads, X-Expires-In',
 		'Access-Control-Max-Age': '86400',
 		// 24 hours
 		Vary: 'Origin',

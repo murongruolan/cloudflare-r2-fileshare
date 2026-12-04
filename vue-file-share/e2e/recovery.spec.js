@@ -150,9 +150,14 @@ test('closed registration hides entry points and rejects a direct register route
   expect(errors).toEqual([])
 })
 
-test('homepage fits screenshot-sized viewports with no duplicate authentication links', async ({ page }) => {
+test('homepage fits screenshot-sized viewports with no duplicate authentication links', async ({
+  page,
+}) => {
   const { state, errors } = await fixture(page, { locale: null })
-  for (const viewport of [{ width: 1920, height: 911 }, { width: 1272, height: 911 }]) {
+  for (const viewport of [
+    { width: 1920, height: 911 },
+    { width: 1272, height: 911 },
+  ]) {
     await page.setViewportSize(viewport)
     for (const registration of [true, false]) {
       state.registration = registration
@@ -175,7 +180,12 @@ test('homepage fits screenshot-sized viewports with no duplicate authentication 
         expect(dimensions.width).toBeLessThanOrEqual(dimensions.viewportWidth)
         expect(dimensions.height).toBeLessThanOrEqual(dimensions.viewportHeight)
         expect(dimensions.overflowY).not.toBe('hidden')
-        await expect(page.getByRole('heading', { name: language === '中文' ? '便捷取件' : 'Simple Pickup', exact: true })).toBeInViewport()
+        await expect(
+          page.getByRole('heading', {
+            name: language === '中文' ? '便捷取件' : 'Simple Pickup',
+            exact: true,
+          }),
+        ).toBeInViewport()
       }
     }
   }
@@ -238,8 +248,8 @@ test('administrator saves the registration switch and rotates the agent key', as
   await settings.getByRole('button', { name: 'Save registration setting' }).click()
   await expect(settings.getByText('Registration setting saved.')).toBeVisible()
   expect(state.registration).toBe(false)
-  await page.getByRole('tab', { name: 'Upload key', exact: true }).click()
-  const keyPanel = page.getByRole('region', { name: 'Agent upload key', exact: true })
+  await page.getByRole('tab', { name: 'Transfer key', exact: true }).click()
+  const keyPanel = page.getByRole('region', { name: 'Agent transfer key', exact: true })
   await expect(
     keyPanel.getByText('A key is configured. Its value cannot be retrieved.'),
   ).toBeVisible()
@@ -331,13 +341,11 @@ test('admin tabs are lazy, keyboard accessible, and retain upload selection and 
   await expect(files).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tabpanel', { name: '文件管理', exact: true })).toBeVisible()
   expect(state.calls.some((call) => call.path.startsWith('/admin/'))).toBe(false)
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: '保留的文件.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('local test'),
-    })
+  await page.locator('input[type="file"]').setInputFiles({
+    name: '保留的文件.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('local test'),
+  })
   await files.press('ArrowRight')
   const settings = page.getByRole('tab', { name: '网站设置', exact: true })
   await expect(settings).toBeFocused()
@@ -347,7 +355,7 @@ test('admin tabs are lazy, keyboard accessible, and retain upload selection and 
   await expect(page.getByRole('status')).toHaveText('注册设置已保存。')
   await screenshot(page, 'settings-zh.png')
   await settings.press('ArrowRight')
-  const keyTab = page.getByRole('tab', { name: '上传密钥', exact: true })
+  const keyTab = page.getByRole('tab', { name: '传输密钥', exact: true })
   await expect(keyTab).toBeFocused()
   await page.getByRole('button', { name: '生成密钥', exact: true }).click()
   const key = await page.getByLabel('新密钥（16–256 个字符）').inputValue()
@@ -429,9 +437,28 @@ test('Chinese and English admin tabs fit mobile screens without page overflow', 
   await expect(page.getByLabel('开放公开注册')).toBeVisible()
   await noOverflow()
   await screenshot(page, 'mobile-settings-zh.png')
+  await page.getByRole('tab', { name: '传输密钥', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Agent 传输密钥', exact: true })).toBeVisible()
+  await expect(
+    page.getByText('Agent 上传与下载共用此密钥，原上传密钥可直接继续使用。', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText(/GET .*\/download\/private\?code=ABCD2345/)).toBeVisible()
+  await expect(
+    page.getByText(/GET .*\/download\/private\?link=<URL_ENCODED_SHARE_LINK>/),
+  ).toBeVisible()
+  await noOverflow()
+  await screenshot(page, 'mobile-key-zh.png')
   await page.getByRole('button', { name: 'EN', exact: true }).click()
-  await page.getByRole('tab', { name: 'Upload key', exact: true }).click()
+  await page.getByRole('tab', { name: 'Transfer key', exact: true }).click()
   await expect(page.getByLabel('New key (16–256 characters)')).toBeVisible()
+  await expect(
+    page.getByText(
+      'One key for agent uploads and downloads. Your existing upload key keeps working.',
+      {
+        exact: true,
+      },
+    ),
+  ).toBeVisible()
   await noOverflow()
   await screenshot(page, 'mobile-key-en.png')
   await page.getByRole('tab', { name: 'Audit log', exact: true }).click()

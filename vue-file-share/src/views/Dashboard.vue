@@ -150,7 +150,7 @@ const visited = ref(new Set(['files']))
 const tabs = [
   { id: 'files', label: 'File management', icon: FolderIcon },
   { id: 'settings', label: 'Site settings', icon: Cog6ToothIcon },
-  { id: 'key', label: 'Upload key', icon: KeyIcon },
+  { id: 'key', label: 'Transfer key', icon: KeyIcon },
   { id: 'audit', label: 'Audit log', icon: ClipboardDocumentListIcon },
 ]
 watch(activeTab, (tab) => visited.value.add(tab))

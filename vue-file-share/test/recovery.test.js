@@ -107,9 +107,7 @@ describe('homepage features', () => {
       'Secure Sharing',
       'Simple Pickup',
     ])
-    expect(wrapper.text()).toContain(
-      'Quick pickup with an 8-character code. No login required.',
-    )
+    expect(wrapper.text()).toContain('Quick pickup with an 8-character code. No login required.')
     expect(wrapper.text()).not.toContain('real-time dashboards')
     setLocale('zh-CN')
     await flushPromises()
@@ -183,6 +181,22 @@ describe('pickup form', () => {
 })
 
 describe('administration', () => {
+  it('explains the shared transfer key and both download selectors in both languages', async () => {
+    const wrapper = render(AdminSettings)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Agent transfer key')
+    expect(wrapper.text()).toContain('Your existing upload key keeps working.')
+    expect(wrapper.text()).toContain('/download/private?code=ABCD2345')
+    expect(wrapper.text()).toContain('/download/private?link=<URL_ENCODED_SHARE_LINK>')
+    expect(wrapper.text()).toContain('HEAD checks metadata without consuming a download.')
+    setLocale('zh-CN')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Agent 传输密钥')
+    expect(wrapper.text()).toContain('原上传密钥可直接继续使用')
+    expect(wrapper.text()).toContain('取件码与 URL 编码后的本站分享链接二选一')
+    wrapper.unmount()
+  })
+
   it('loads configuration and saves the string-valued registration contract', async () => {
     mock.updateSettings.mockResolvedValue({ data: { registration_enabled: 'false' } })
     const wrapper = render(AdminSettings)

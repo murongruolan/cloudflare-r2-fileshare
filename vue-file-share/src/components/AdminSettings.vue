@@ -1,7 +1,7 @@
 <template>
   <section class="rounded-lg bg-white p-6 shadow" :aria-labelledby="`settings-title-${section}`">
     <h2 :id="`settings-title-${section}`" class="mb-4 text-xl font-semibold text-gray-900">
-      {{ t(section === 'agent' ? 'Agent upload key' : 'Site settings') }}
+      {{ t(section === 'agent' ? 'Agent transfer key' : 'Site settings') }}
     </h2>
     <p v-if="error" role="alert" class="mb-4 text-sm text-red-600">{{ t(error) }}</p>
     <p v-if="notice" role="status" class="mb-4 text-sm text-green-700">{{ t(notice) }}</p>
@@ -36,7 +36,7 @@
         :class="section === 'all' ? 'border-t border-gray-100 pt-5' : ''"
       >
         <h3 v-if="section === 'all'" class="font-semibold text-gray-900">
-          {{ t('Agent upload key') }}
+          {{ t('Agent transfer key') }}
         </h3>
         <p class="mt-2 text-sm text-gray-600">
           {{
@@ -44,7 +44,7 @@
               ? t('Loading...')
               : configured
                 ? t('A key is configured. Its value cannot be retrieved.')
-                : t('No upload key is configured.')
+                : t('No agent key is configured.')
           }}
         </p>
         <label for="private-upload-key" class="mt-3 block text-sm text-gray-700">{{
@@ -104,12 +104,30 @@
             )
           }}
         </p>
+        <p class="mt-3 text-xs text-gray-500">
+          {{
+            t('One key for agent uploads and downloads. Your existing upload key keeps working.')
+          }}
+        </p>
         <p class="mt-3 break-all font-mono text-xs text-gray-600">POST {{ uploadEndpoint }}</p>
-        <p class="mt-1 font-mono text-xs text-gray-600">Authorization: Bearer &lt;UPLOAD_KEY&gt;</p>
+        <p class="mt-1 font-mono text-xs text-gray-600">Authorization: Bearer &lt;AGENT_KEY&gt;</p>
         <p class="mt-1 text-xs text-gray-500">
           {{
             t(
               'Send multipart/form-data with a file field. The response includes a link and pickupCode.',
+            )
+          }}
+        </p>
+        <p class="mt-3 break-all font-mono text-xs text-gray-600">
+          GET {{ downloadEndpoint }}?code=ABCD2345
+        </p>
+        <p class="mt-1 break-all font-mono text-xs text-gray-600">
+          GET {{ downloadEndpoint }}?link=&lt;URL_ENCODED_SHARE_LINK&gt;
+        </p>
+        <p class="mt-1 text-xs text-gray-500">
+          {{
+            t(
+              'Use the same Authorization header with either a pickup code or a URL-encoded site share link, not both. GET returns the file; HEAD checks metadata without consuming a download.',
             )
           }}
         </p>
@@ -136,6 +154,7 @@ const notice = ref('')
 const newToken = ref('')
 const reveal = ref(false)
 const uploadEndpoint = `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787').replace(/\/$/, '')}/upload/private`
+const downloadEndpoint = `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787').replace(/\/$/, '')}/download/private`
 
 const perform = async (action) => {
   if (busy.value) return
@@ -192,11 +211,16 @@ const saveKey = () =>
     configured.value = data.configured === true
     newToken.value = ''
     reveal.value = false
-    notice.value = 'Upload key saved. The previous managed key is now revoked.'
+    notice.value =
+      'Agent key saved. The previous managed key is now revoked for uploads and downloads.'
   })
 
 const clearKey = async () => {
-  if (!window.confirm(t('Remove the managed upload key? Agents using it will lose upload access.')))
+  if (
+    !window.confirm(
+      t('Remove the managed agent key? Agents using it will lose upload and download access.'),
+    )
+  )
     return
   await perform(async () => {
     const { data } = await adminAPI.setPrivateToken('')
@@ -204,7 +228,7 @@ const clearKey = async () => {
     newToken.value = ''
     notice.value = configured.value
       ? 'Managed key removed. An environment key is still active.'
-      : 'Upload key removed.'
+      : 'Agent key removed.'
   })
 }
 

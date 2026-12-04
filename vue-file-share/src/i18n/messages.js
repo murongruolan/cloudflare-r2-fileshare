@@ -94,7 +94,7 @@ export const zh = {
   'Failed to check file status': '无法获取文件状态',
   'File management': '文件管理',
   'Site settings': '网站设置',
-  'Upload key': '上传密钥',
+  'Transfer key': '传输密钥',
   'Audit log': '审计日志',
   'Dashboard sections': '控制台导航',
   'Your Files': '我的文件',
@@ -208,10 +208,10 @@ export const zh = {
   'Closing registration does not affect existing accounts or public pickup.':
     '关闭注册不影响已有账号登录和公开取件。',
   'Save registration setting': '保存注册设置',
-  'Agent upload key': 'Agent 专用上传密钥',
+  'Agent transfer key': 'Agent 传输密钥',
   'Loading...': '正在加载…',
   'A key is configured. Its value cannot be retrieved.': '已配置密钥，无法查看原始值。',
-  'No upload key is configured.': '尚未配置上传密钥。',
+  'No agent key is configured.': '尚未配置 Agent 传输密钥。',
   'New key (16–256 characters)': '新密钥（16–256 个字符）',
   'Show key': '显示密钥',
   Generate: '生成密钥',
@@ -227,13 +227,17 @@ export const zh = {
   'Key copied. Save it in your agent configuration, then save the key here.':
     '密钥已复制。请存入 Agent 配置，再在此保存密钥。',
   'The key must be 16–256 characters long.': '密钥长度须为 16–256 个字符。',
-  'Upload key saved. The previous managed key is now revoked.':
-    '上传密钥已保存，旧托管密钥已失效。',
-  'Remove the managed upload key? Agents using it will lose upload access.':
-    '确定移除托管上传密钥？使用它的 Agent 将无法继续上传。',
+  'Agent key saved. The previous managed key is now revoked for uploads and downloads.':
+    '传输密钥已保存，旧托管密钥已无法上传或下载。',
+  'Remove the managed agent key? Agents using it will lose upload and download access.':
+    '确定移除托管传输密钥？使用它的 Agent 将无法继续上传或下载。',
   'Managed key removed. An environment key is still active.':
     '托管密钥已移除，环境变量密钥仍然有效。',
-  'Upload key removed.': '上传密钥已移除。',
+  'Agent key removed.': '传输密钥已移除。',
+  'One key for agent uploads and downloads. Your existing upload key keeps working.':
+    'Agent 上传与下载共用此密钥，原上传密钥可直接继续使用。',
+  'Use the same Authorization header with either a pickup code or a URL-encoded site share link, not both. GET returns the file; HEAD checks metadata without consuming a download.':
+    '使用相同的 Authorization 请求头，取件码与 URL 编码后的本站分享链接二选一。GET 返回文件；HEAD 仅检查信息，不消耗下载次数。',
   Forbidden: '无权访问',
   Unauthorized: '登录已失效，请重新登录',
   'Forbidden - admin access required': '仅管理员可访问',
@@ -311,8 +315,10 @@ export const zh = {
   'Cleanup Expired File': '清理过期文件',
   'Cleanup Job': '定时清理',
   'Update settings': '更新网站设置',
-  'Set upload key': '设置上传密钥',
-  'Clear upload key': '移除上传密钥',
+  'Set transfer key': '设置传输密钥',
+  'Clear transfer key': '移除传输密钥',
+  'Agent download authentication': 'Agent 下载鉴权',
+  'Agent file download': 'Agent 文件下载',
   'Private upload authentication': '专用上传鉴权',
   'Bulk file upload': '批量上传文件',
   'Bulk file deletion': '批量删除文件',

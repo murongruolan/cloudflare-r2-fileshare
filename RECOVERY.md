@@ -11,15 +11,15 @@
 
 ## Restored API contract
 
-| Endpoint | Access | Behavior |
-| --- | --- | --- |
-| `GET /public-config` | Public | Returns boolean `registrationEnabled`. |
-| `GET /admin/settings` | Admin JWT | Returns string `registration_enabled`. |
-| `POST /admin/settings` | Admin JWT | Accepts `{"registration_enabled":"true"}` or `"false"`. |
-| `GET /admin/private-token` | Admin JWT | Reports `configured`; never returns the key/hash. |
-| `POST /admin/private-token` | Admin JWT | Stores a SHA-256 hash of a 16-256 character key; empty string removes the managed key. |
-| `POST /upload/private` | Upload key | Accepts multipart `file`, or `file0`, `file1`, etc. with `bulk=true`. Returns link and `pickupCode`. |
-| `POST /pickup` | Public + Turnstile | Accepts `code` and `turnstileToken`; returns the download token after validity checks. |
+| Endpoint                    | Access             | Behavior                                                                                             |
+| --------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `GET /public-config`        | Public             | Returns boolean `registrationEnabled`.                                                               |
+| `GET /admin/settings`       | Admin JWT          | Returns string `registration_enabled`.                                                               |
+| `POST /admin/settings`      | Admin JWT          | Accepts `{"registration_enabled":"true"}` or `"false"`.                                              |
+| `GET /admin/private-token`  | Admin JWT          | Reports `configured`; never returns the key/hash.                                                    |
+| `POST /admin/private-token` | Admin JWT          | Stores a SHA-256 hash of a 16-256 character key; empty string removes the managed key.               |
+| `POST /upload/private`      | Upload key         | Accepts multipart `file`, or `file0`, `file1`, etc. with `bulk=true`. Returns link and `pickupCode`. |
+| `POST /pickup`              | Public + Turnstile | Accepts `code` and `turnstileToken`; returns the download token after validity checks.               |
 
 An agent uses `Authorization: Bearer <UPLOAD_KEY>` (or `X-Upload-Token`). This key grants upload access only, not administration. Do not give agents the Cloudflare account API token.
 
@@ -146,3 +146,20 @@ The previous Pages production deployment `dda409bc-e779-42fe-8035-0807fc3c8d56` 
 - Browser reports/screenshots remain under `work/playwright*-report.json` and `work/playwright*-results`. Lint, catalog tests, `git diff --check`, and a credential-prefix/private-key scan pass.
 
 This UI revision has not been deployed to Cloudflare. The previously published Pages deployment above remains the production baseline. Changes stay on `recovery/rebuild-20261202`; GitHub main, Worker code, users/roles, registration state, upload keys, and production storage are untouched.
+
+## Shared agent transfer key and code/link downloads (2026-12-04, local-only)
+
+- Reuse the existing managed upload key for both directions; no key replacement, schema migration, or existing-client change is needed. The admin tab and Chinese/English labels now say Transfer key. Existing setting/environment names, `POST /upload/private`, and the legacy `X-Upload-Token` header remain compatible. Rotating or removing a managed key affects both directions; an independently configured environment key retains the existing fallback behavior.
+- Added `GET`/`HEAD /download/private` with exactly one `code` or `link` query parameter and the existing bearer key. Eight-character pickup codes are case-insensitive. Share links must have the configured frontend or current API origin and `/r/<file-id>` path; they are parsed locally, never fetched. The key is not accepted in a URL. See `AGENT_API.md` for client examples and response semantics.
+- D1 authoritatively checks deletion, expiry, and remaining downloads; atomic quota reservation prevents simultaneous agent requests from exceeding the last allowance. Browser and agent downloads share that counter. R2 objects are streamed, with ETag-conditional reads protecting ranges from object replacement. HEAD does not consume quota; every successful GET, including a range or retry, does. A client disconnect is not refunded.
+- The new route has a fail-closed per-IP limit, authenticated metadata/Range support, download history, and key-free audit events. Public pickup/download routes retain their existing human verification. Fixed the shared daily-statistics first-insert defect with an atomic UPSERT and regression tests.
+
+### Local verification
+
+- Backend: 70/70 isolated workerd tests (17 existing + 53 agent-download checks), 5.04 seconds. Includes key reuse/rotation/revocation, both selectors, unauthorized/SSRF inputs, public verification isolation, expiry/deletion/quota, simultaneous last-download contention, range/ETag behavior, storage failures, statistics, and CORS. All outbound runtime fetches are blocked unless explicitly mocked. Windows EBUSY cleanup warnings and canceled-stream diagnostics remain non-fatal; exit status is zero.
+- Frontend: 23/23 unit/component tests, zero-warning lint, production environment validation, and production build pass. Admin explanations, key changes, and new audit labels are bilingual.
+- Browser: 13/13 dev flows (26.7 seconds) and 13/13 production-preview flows (13.9 seconds), zero skips/flaky tests/page exceptions. Includes shared-key instructions and both download selector examples at 390px in Chinese and English, without horizontal page overflow. API/challenge responses are fixtures; these are not production tests.
+- Independent real-HTTP smoke: `F:\cloudflare-r2-fileshare\work\agent-smoke.mjs` passes nine checks against a fresh, non-persistent Miniflare/workerd D1/KV/R2 instance. Ordinary and private uploads download byte-identically by code and link (SHA-256 checked); HEAD, Range, shared quotas, missing-key rejection, public verification, and untrusted-link rejection pass. Report: `F:\cloudflare-r2-fileshare\work\agent-smoke-report.json`. The dummy verification secret exists only in that isolated test instance.
+- Local preview uses `F:\cloudflare-r2-fileshare\work\local-preview.mjs`: frontend `http://127.0.0.1:5173`, API `http://127.0.0.1:8787`. Its existing local-only storage/account is separate from the smoke test and production; no existing preview key was overwritten for verification. Preview verification bypass remains local-only.
+
+This revision has not been deployed to either Worker or Pages. No production users, roles, keys, settings, bindings, or storage were changed. Key authentication replaces application-level verification only on the exact agent route; any edge challenge and access from the real agent network must be checked separately before a production release. Keep the existing production bindings/secrets and do not deploy the upstream example configuration over the live Worker.

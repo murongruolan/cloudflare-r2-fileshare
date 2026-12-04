@@ -26,6 +26,7 @@ import {
 } from './routes/admin.js';
 import { cleanupExpiredFiles } from './helpers/cleanup.js';
 import { getSetting } from './helpers/settings.js';
+import { handlePrivateDownload } from './routes/agent.js';
 
 function createRouter() {
 	return {
@@ -55,6 +56,9 @@ function createRouter() {
 				}
 				if (path === '/upload/private') {
 					return await handlePrivateUpload(req, env);
+				}
+				if (path === '/download/private') {
+					return await handlePrivateDownload(req, env);
 				}
 				if (path === '/myfiles') {
 					return await handleMyFiles(req, env);

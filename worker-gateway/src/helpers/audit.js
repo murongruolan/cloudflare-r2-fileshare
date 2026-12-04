@@ -107,26 +107,17 @@ async function recordDownloadHistory(
 async function updateFileStats(env, fileId, bytesTransferred = 0) {
 	try {
 		const today = /* @__PURE__ */ new Date().toISOString().split('T')[0];
-		const result = await env.DB.prepare(
+		await env.DB.prepare(
 			`
-      UPDATE file_stats 
-      SET download_count = download_count + 1,
-          bytes_transferred = bytes_transferred + ?
-      WHERE file_id = ? AND stat_date = ?
+      INSERT INTO file_stats (file_id, stat_date, download_count, unique_ips, bytes_transferred)
+      VALUES (?, ?, 1, 1, ?)
+      ON CONFLICT(file_id, stat_date) DO UPDATE SET
+        download_count = download_count + 1,
+        bytes_transferred = bytes_transferred + excluded.bytes_transferred
     `,
 		)
-			.bind(bytesTransferred, fileId, today)
+			.bind(fileId, today, bytesTransferred)
 			.run();
-		if (result.changes === 0) {
-			await env.DB.prepare(
-				`
-        INSERT INTO file_stats (file_id, stat_date, download_count, unique_ips, bytes_transferred)
-        VALUES (?, ?, 1, 1, ?)
-      `,
-			)
-				.bind(fileId, today, bytesTransferred)
-				.run();
-		}
 	} catch (error) {
 		console.error('Failed to update file stats:', error);
 	}
