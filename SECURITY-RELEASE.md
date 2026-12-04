@@ -1,0 +1,149 @@
+# Dual-provider security release (2026-12-05, Asia/Shanghai)
+
+## Decision and scope
+
+The three supported modes are ready for normal production use after the security
+patch below is deployed. The user reports one successful production Captcha.la
+verification and subsequent non-interactive passes. This is human feedback, not
+a captured vendor-success/business-redemption/replay trace. The old localhost
+first-init `used` error has no proven cause and is not claimed repaired by a
+speculative SDK change.
+
+This is a focused review of provider switching, region selection, protected
+routes, resource limits and related file-access bypasses, not a certification
+that the entire application or either external provider has no vulnerabilities.
+
+## Provider and geography threat model
+
+- The Worker chooses the provider independently for configuration and redemption.
+  `auto` uses only platform `request.cf.country`: `CN` selects Captcha.la; other
+  or unknown countries select Turnstile. HK/MO/TW are not CN. A client country
+  query or header cannot override this. Only an authenticated administrator can
+  save the mode, and unavailable providers cannot be enabled.
+- Geography is an availability/UX preference, NOT an access-control boundary.
+  A VPN or proxy can change a visitor's real network exit and thus the selected
+  provider. That visitor still needs a fresh valid proof from the selected
+  provider. Dual-provider security necessarily also depends on each provider's
+  detection quality; a weakness in either selected provider is not repaired by
+  having another provider available elsewhere.
+- Login, registration, pickup and public download always enforce backend
+  verification. Provider/action/hostname/freshness must match. Failure, quota
+  exhaustion, configuration/storage faults and upstream outages reject; there
+  is no permissive fallback or region-based exemption. A stale widget after an
+  admin mode change or network change must be refreshed.
+- Both providers share an atomic D1 SHA-256 consume-before-validate ledger.
+  Closely spaced or concurrent replay cannot exploit Turnstile's eventual
+  replay detection. Failed checks also burn the proof. Test/degraded/offline
+  tokens are not accepted in production. Frontend success alone grants nothing.
+- Captcha.la's REAL application was probed once with the unmodified official SDK
+  and no server token. The actual upstream returned `server_token_required`,
+  with no challenge issued. This confirms the setting at the time checked;
+  there was no issuance, solve or policy change. Evidence:
+  `F:\cloudflare-r2-fileshare\work\release-20261205-security\required-control.json`.
+- Server tokens remain 300 seconds, one use; no IP binding was added that would
+  break split proxies/mobile networks. They are bearer credentials, not proof
+  that the holder is human. The App Secret remains server-side; the public App
+  Key alone cannot initialize this app without a server token.
+- Agent transfer routes intentionally use the existing shared secret instead of
+  CAPTCHA. That key is a privileged capability: keep it out of URLs/public
+  agents/logs and rotate it if disclosed. It never bypasses public verification.
+
+## Fixes completed and tested
+
+1. **Distributed supplier quota abuse:** retained the IP issuer limit and added
+   shared Captcha.la issuance attempt ceilings of 300 per hour and 1,000 per
+   24-hour window. All IPs/actions/modes use the same counters. Both validation
+   providers share 120 attempts/minute and 3,000/24-hour ceilings before replay
+   insertion/upstream validation. Failures count; toggling modes does not reset
+   counters. Missing/malformed proofs do not consume the global vendor budget.
+   A limit responds 429 with `Retry-After`, never bypasses verification.
+2. **Preview authorization bypass:** removed the empty ownership condition.
+   Only the owner or an administrator can issue a preview capability; the
+   authoritative D1 file must exist and be neither deleted nor expired. Public
+   recipients cannot use a registered account to avoid public download CAPTCHA.
+3. **Predictable/replayable previews:** replaced the timestamp-derived token
+   with `crypto.randomUUID()`. Capabilities expire after five minutes and an
+   atomic D1 claim allows one retrieval even with concurrent requests/stale KV.
+   Retrieval rechecks D1 revocation/expiry. IP/account issuance and retrieval
+   limits precede storage work. Only GET can retrieve a preview.
+4. **Inline preview safety:** exact CORS allowlist, no-referrer and sandbox CSP;
+   actual Chromium still renders a normal PNG and does not execute SVG onload
+   script. Filename headers are encoded, including non-ASCII names.
+5. **Stale public-download authorization:** D1, not cached unlimited/expiry/
+   deletion metadata, authorizes public downloads. A shared atomic update
+   reserves the allowance for browser and Agent paths, including unlimited
+   download statistics. Downloads no longer destructively delete files based
+   on stale cached metadata. Anonymous public status is IP-throttled before R2.
+   Public Range input is bounded, and unused full-object streams are canceled.
+6. **Agent-key rotation:** a non-empty managed hash now overrides the old
+   environment fallback. Clearing the managed hash intentionally falls back to
+   the deployment key if one exists, and the dashboard reports that accurately.
+   This release does not change any actual user's key.
+
+## Verification evidence
+
+- Backend: **198/198** isolated workerd tests, including **29 new security
+  regression cases** and all 169 previous cases.
+- Frontend: **88/88** unit tests; optimized production-preview browser suite
+  **27/27**, zero skipped/flaky tests. The application frontend was not changed.
+- Independent HTTP: existing dual-provider suite **7 grouped checks**, Agent
+  suite **9 checks**, and the new security suite **7 grouped checks**, including
+  real Chromium rendering/script isolation. All storage is fresh local
+  Miniflare D1/KV/R2; successful provider responses here are explicit fixtures.
+- Zero-warning frontend ESLint, frontend-only environment validation, optimized
+  build, Worker dry run, changed-file formatting and source/build secret scan
+  pass. No production key, account, file, registration setting, user role,
+  schema or CAPTCHA provider policy was changed by these tests.
+- One initial full backend run had 197/198 passing: a future-timestamp fixture
+  was computed at test collection and became current before its test ran.
+  The case now computes its relative time when run; validation rules/timeouts
+  were not loosened. Final full rerun passes all 198.
+- The first browser run could not launch any of its 27 cases because inherited
+  `PLAYWRIGHT_BROWSERS_PATH` pointed at an absent E: cache. Using the already
+  installed project work-directory browser fixes the harness; no application
+  code/timeout changed. The failed report/traces are retained, not counted as
+  acceptance. A mistakenly invoked all-environment validator also correctly
+  refused absent local production-backend configuration; deployment uses the
+  guarded live-binding workflow, not an example Wrangler file.
+- Reports and reversible deployment commands:
+  `F:\cloudflare-r2-fileshare\work\release-20261205-security`.
+
+## Residual risks and operating boundaries
+
+- CAPTCHA does not stop all automation, paid human-solving, compromised trusted
+  accounts/keys or botnets. Real region changes can choose either provider;
+  this is expected, not an exemption. Keep provider risk controls enabled.
+- Shared quotas cap application-triggered supplier expenditure but can be
+  deliberately exhausted, denying legitimate verification until their window
+  resets. They prioritize cost containment over availability under attack;
+  they are not proof of DDoS immunity. Local SQL/Worker invocations can still be
+  consumed before application throttling. Edge WAF/rate rules and billing
+  alerts remain necessary for substantial distributed abuse.
+- Uploaded bytes from an authenticated account/Agent key still represent
+  authorized resource use. Existing per-request/file/rate limits are not a
+  cumulative per-user storage budget; CAPTCHA switching does not provide one.
+  A stolen valid key/account or deliberately open registration can increase
+  R2 usage. Retain the registration policy, short retention where appropriate,
+  usage alerts and prompt key/account revocation.
+- The Cloudflare whole-page/WAF challenge is independent of the selected
+  widget. This release does not relax it. The live Worker still had its public
+  `workers.dev` entry enabled; the release workflow closes that alternate
+  entry and keeps preview URLs disabled while preserving the custom API host.
+  Code rollback intentionally keeps these alternate entries closed.
+- The current authorized OAuth scopes do not include zone/WAF/rate-rule read
+  or write permissions. No claim is made that all existing edge rules, Agent
+  exceptions or billing alerts were inspected/configured. Workers Logs is not
+  enabled by this patch; existing redacted D1 audit events remain in use.
+- Real mainland/overseas client observations and a captured successful real-app
+  business redemption/replay trace are not represented by synthetic geography
+  fixtures, our supplier negative control or the user's first-success report.
+  These are assurance/operational limitations, not a reason to weaken the
+  strict release or keep adding speculative retries.
+
+## Primary references
+
+- https://docs.captcha.la/api-reference.md
+- https://docs.captcha.la/concepts/how-verification-works
+- https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+- https://developers.cloudflare.com/workers/configuration/routing/workers-dev/
+- https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/

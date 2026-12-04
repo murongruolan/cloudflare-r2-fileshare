@@ -16,11 +16,7 @@ function expectedHostname(env) {
 }
 
 function allowTestKeys(env, req) {
-	return (
-		env.CAPTCHA_ALLOW_TEST_KEYS === 'true' &&
-		LOOPBACK.includes(expectedHostname(env)) &&
-		LOOPBACK.includes(new URL(req.url).hostname)
-	);
+	return env.CAPTCHA_ALLOW_TEST_KEYS === 'true' && LOOPBACK.includes(expectedHostname(env)) && LOOPBACK.includes(new URL(req.url).hostname);
 }
 
 async function getCaptchaMode(env) {
@@ -103,6 +99,13 @@ async function handleCaptchaConfig(req, env) {
 		expectedHostname(env);
 		const config = await providerConfig(provider, env);
 		if (!configured(provider, config, allowTestKeys(env, req))) throw new Error('Missing verification configuration');
+		if (provider === 'captchala') {
+			// Shared across every IP, scene and mode: rotating proxies must not mint unlimited paid challenges.
+			const hourly = await enforceRateLimit(env, 'rl:captcha-issue:hour', 300, 60 * 60 * 1000, req);
+			if (hourly) return hourly;
+			const daily = await enforceRateLimit(env, 'rl:captcha-issue:day', 1000, 24 * 60 * 60 * 1000, req);
+			if (daily) return daily;
+		}
 		const serverToken = provider === 'captchala' ? await issueServerToken(config, action) : undefined;
 		return jsonResponse({ provider, siteKey: config.siteKey, action, serverToken }, 200, req, env);
 	} catch {
@@ -147,12 +150,23 @@ async function validateProof(proof, config, env, req, action, ip) {
 	const result = await vendorJson('https://verify.captcha.la/v1/validate', {
 		method: 'POST',
 		headers: { 'X-App-Key': config.siteKey, 'X-App-Secret': config.secret, 'Content-Type': 'application/json' },
-		body: JSON.stringify({ pass_token: proof.token, client_ip: ip, keep_token: false, expected_action: action, expected_hostname: hostname }),
+		body: JSON.stringify({
+			pass_token: proof.token,
+			client_ip: ip,
+			keep_token: false,
+			expected_action: action,
+			expected_hostname: hostname,
+		}),
 	});
 	const data = result.data;
 	return (
-		result.code === 0 && data?.valid === true && !data.degraded && (!data.test || testing) &&
-		data.action === action && data.hostname === hostname && freshResult(data)
+		result.code === 0 &&
+		data?.valid === true &&
+		!data.degraded &&
+		(!data.test || testing) &&
+		data.action === action &&
+		data.hostname === hostname &&
+		freshResult(data)
 	);
 }
 
@@ -172,30 +186,52 @@ async function enforceCaptcha(env, proof, ip, req, action) {
 			status = 400;
 			message = 'Security verification required';
 		} else if (
-			!proof || typeof proof !== 'object' || Array.isArray(proof) ||
+			!proof ||
+			typeof proof !== 'object' ||
+			Array.isArray(proof) ||
 			Object.keys(proof).some((key) => !['provider', 'token'].includes(key)) ||
-			proof.provider !== provider || !ACTIONS.includes(action) || typeof proof.token !== 'string' ||
-			!proof.token || proof.token.length > (provider === 'turnstile' ? 2048 : 4096) || /\s/.test(proof.token)
+			proof.provider !== provider ||
+			!ACTIONS.includes(action) ||
+			typeof proof.token !== 'string' ||
+			!proof.token ||
+			proof.token.length > (provider === 'turnstile' ? 2048 : 4096) ||
+			/\s/.test(proof.token)
 		) {
 			status = 400;
 			message = 'Invalid or outdated verification. Please verify again.';
+		} else if (
+			provider === 'captchala' &&
+			(!/^pt_[\w.-]+$/.test(proof.token) || (!allowTestKeys(env, req) && proof.token.startsWith('pt_test_')))
+		) {
+			// Reject obviously non-pass tokens before spending a shared vendor budget or replay row.
+			status = 403;
 		} else {
+			const minute = await enforceRateLimit(env, 'rl:captcha-validate:minute', 120, 60 * 1000, req);
+			if (minute) return minute;
+			const daily = await enforceRateLimit(env, 'rl:captcha-validate:day', 3000, 24 * 60 * 60 * 1000, req);
+			if (daily) return daily;
 			// Atomic, globally shared consume-before-verify also closes provider convergence races.
 			// Only a digest is retained; the existing daily cleanup expires these rows.
 			const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof.token));
 			const key = 'used:captcha:' + Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
 			const claim = await env.DB.prepare(
 				'INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO NOTHING RETURNING key',
-			).bind(key, Date.now()).first();
-			if (claim && await validateProof(proof, config, env, req, action, ip)) return null;
+			)
+				.bind(key, Date.now())
+				.first();
+			if (claim && (await validateProof(proof, config, env, req, action, ip))) return null;
 		}
 	} catch {
 		status = 503;
 		message = 'Human verification is temporarily unavailable. Please try again later.';
 	}
 	await logAuditEvent(env, {
-		action: 'human_verification', resourceType: 'security', ipAddress: ip,
-		details: { provider, scene: action }, success: false, errorMessage: message,
+		action: 'human_verification',
+		resourceType: 'security',
+		ipAddress: ip,
+		details: { provider, scene: action },
+		success: false,
+		errorMessage: message,
 	});
 	return errorResponse(message, status, req, env);
 }

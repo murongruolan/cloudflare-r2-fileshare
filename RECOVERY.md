@@ -496,3 +496,27 @@ it does **not** supersede the unresolved real Captcha.la acceptance result.
   The user can retain an authenticated admin tab, select Captcha.la and test in a
   separate window, then switch back to CF if it fails. Real human redemption and
   replay rejection remain outstanding. See `CAPTCHA.md` for full boundaries.
+
+## Production security closeout (2026-12-05, Asia/Shanghai)
+
+- Task: complete dual-provider/automatic-region release review after the user
+  reports a successful production Captcha.la verification.
+- Goal: rule out provider/geography exemptions, bound supplier expenditure and
+  fix related preview/download/key-rotation bypasses before normal release.
+- Result: 29 added isolated security cases pass with all previous cases
+  (198/198 backend); 88/88 frontend and 27/27 production-preview browser flows
+  pass. Three independent HTTP suites pass (7 + 9 + 7 grouped checks), including
+  actual Chromium PNG rendering and sandboxed SVG script rejection. One real
+  no-server-token SDK request is rejected by the supplier as
+  `server_token_required`, without issuance or solving. Build/lint/secret scan
+  and Worker dry run pass. Source fixes and test-harness failures/rechecks are
+  detailed in `SECURITY-RELEASE.md`.
+- Notes: neither CAPTCHA mode nor provider risk settings, production accounts,
+  secrets, registration state, files or schema are changed. The release is
+  Worker-only, with guarded original bindings/runtime and a reversible code
+  deployment; the alternate workers.dev entry is to be closed while keeping
+  the custom API hostname. Geography is a UX rule, not authorization. Shared
+  caps contain cost but can deny service when exhausted; no DDoS-immunity or
+  complete WAF/billing audit is claimed. The old localhost `used` cause and a
+  captured real-app redemption/replay trace remain unproven, not silently
+  reported as passing. See the subsequent deployment receipt for live IDs.

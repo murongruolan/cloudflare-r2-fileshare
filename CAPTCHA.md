@@ -2,15 +2,18 @@
 
 ## Current acceptance status (2026-12-05)
 
-Real-provider acceptance is still incomplete. The user confirms that the earliest
-`/v1/challenge/init` in the manual native-control run already returned
-`server_token_invalid`, `reason=used`; this is not merely its final retry error.
-Do not explain that manual failure using our earlier automated risk blocks,
-double-clicks, or Vue lifecycle behavior. No code-level cause or repair is proven.
-See the issuer-contract follow-up below. The dual-provider code was published on
-2026-12-05 with Turnstile still selected; this is not a claim that the real
-Captcha.la first-init fault has been repaired. The reversible production trial
-and exercised rollback are recorded below.
+The user now reports a successful production Captcha.la verification, followed
+by non-interactive passes. This supersedes the earlier observation that no real
+human had succeeded; it is not a captured business-redemption/replay trace.
+The previous localhost first-init `server_token_invalid` / `reason=used` still
+has no proven cause. No supplier policy was weakened or SDK retry added to
+manufacture a successful result. Historical local-only/pending statements below
+describe their dated experiments, not the current deployment status.
+
+The final focused security review and tested hardening are documented in
+[SECURITY-RELEASE.md](SECURITY-RELEASE.md), including distributed quota limits,
+preview bypass fixes, D1-authoritative downloads, real supplier requirement
+checking, deployment/rollback evidence, and explicit residual risks.
 
 ## Administrator controls
 
@@ -129,6 +132,11 @@ atomic replay records reuse `rate_limits` and its existing 24-hour cleanup.
   public download 120/IP/min plus the shared verification limit. Switching mode or
   scene does not reset shared buckets. Distributed abuse still needs edge/provider
   rate controls; no application CAPTCHA eliminates all abuse.
+- Security-release global ceilings additionally bound Captcha.la issuance to
+  300/hour and 1,000/24h across all IPs/actions/modes, and both providers'
+  validation attempts to 120/minute and 3,000/24h. Limits reject with 429 and
+  `Retry-After`; failures count. These cost caps can be exhausted deliberately
+  and are not a substitute for edge protection. See `SECURITY-RELEASE.md`.
 - Inbound JSON objects are bounded to 8KiB, provider JSON to 16KiB. Provider requests
   time out at 8 seconds, do not follow redirects, and never run on the browser with
   an App Secret. Strict media types reject `application/jsonp`.

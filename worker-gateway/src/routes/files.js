@@ -5,27 +5,6 @@ import { enforceRateLimit } from '../helpers/ratelimit.js';
 import { bodyProof, headerProof, enforceCaptcha } from '../helpers/captcha.js';
 import { readLimitedJson } from '../helpers/request.js';
 
-async function generatePreviewToken(fileToken, timestamp = Date.now()) {
-	const data = `${fileToken}-${timestamp}`;
-	const encoder = new TextEncoder();
-	const dataArray = encoder.encode(data);
-	const hashBuffer = await crypto.subtle.digest('SHA-256', dataArray);
-	const hashArray = new Uint8Array(hashBuffer);
-	const hashHex = Array.from(hashArray)
-		.map((b) => b.toString(16).padStart(2, '0'))
-		.join('');
-	return `${timestamp}-${hashHex.substring(0, 16)}`;
-}
-async function validatePreviewToken(previewToken, fileToken) {
-	try {
-		const [timestamp, hash] = previewToken.split('-');
-		if (!timestamp || !hash) return false;
-		const expectedToken = await generatePreviewToken(fileToken, parseInt(timestamp));
-		return expectedToken === previewToken;
-	} catch {
-		return false;
-	}
-}
 function isPreviewableFile(mime) {
 	if (!mime) return false;
 	return mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/');
@@ -451,8 +430,8 @@ async function handleDownload(req, env, token) {
 		});
 		return turnstileGate;
 	}
-	let meta = await env.TOKENS.get(`tokens:${token}`, 'json');
-	if (!meta) {
+	const file = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(token).first();
+	if (!file || file.is_deleted) {
 		await recordDownloadHistory(env, {
 			fileId: token,
 			ipAddress,
@@ -461,72 +440,37 @@ async function handleDownload(req, env, token) {
 		});
 		return errorResponse('File not found', 404, req);
 	}
-	if (meta.expires && Date.now() > meta.expires) {
-		const fileData = {
-			id: token,
-			filename: meta.name,
-			owner: meta.owner,
-			key: meta.key,
-			mime: meta.mime,
-			file_size: meta.size || 0,
-			created_at: Date.now(),
-			// We don't have the original created_at, use current
-			downloads: meta.downloads,
-		};
-		await archiveExpiredFile(env, fileData, 'time_expired');
-		await env.TOKENS.delete(`tokens:${token}`);
-		await env.MY_BUCKET.delete(meta.key);
-		await env.DB.prepare(`DELETE FROM files WHERE id = ?`).bind(token).run();
-		await recordDownloadHistory(env, {
-			fileId: token,
-			ipAddress,
-			userAgent,
-			success: false,
-		});
+	if (file.expires_at && Date.now() >= file.expires_at) {
 		return errorResponse('File expired', 410, req);
 	}
-	if (!meta.unlimitedDownloads) {
-		if (meta.downloads >= meta.maxDownloads) {
-			const fileData = {
-				id: token,
-				filename: meta.name,
-				owner: meta.owner,
-				key: meta.key,
-				mime: meta.mime,
-				file_size: meta.size || 0,
-				created_at: Date.now(),
-				// We don't have the original created_at
-				downloads: meta.downloads,
-			};
-			await archiveExpiredFile(env, fileData, 'download_limit_reached');
-			await env.TOKENS.delete(`tokens:${token}`);
-			await env.MY_BUCKET.delete(meta.key);
-			await env.DB.prepare(`DELETE FROM files WHERE id = ?`).bind(token).run();
-			await recordDownloadHistory(env, {
-				fileId: token,
-				ipAddress,
-				userAgent,
-				success: false,
-			});
-			return errorResponse('Download limit reached', 410, req);
-		}
-		const claim = await env.DB.prepare(
-			`UPDATE files SET downloads = downloads + 1
-			 WHERE id = ? AND unlimited = 0 AND (max_downloads IS NULL OR downloads < max_downloads)`,
-		)
-			.bind(token)
-			.run();
-		if (!claim || !claim.meta || claim.meta.changes === 0) {
-			await recordDownloadHistory(env, {
-				fileId: token,
-				ipAddress,
-				userAgent,
-				success: false,
-			});
-			return errorResponse('Download limit reached', 410, req);
-		}
-		meta.downloads = (meta.downloads || 0) + 1;
+	if (!file.unlimited && (file.max_downloads === null || file.downloads >= file.max_downloads)) {
+		return errorResponse('Download limit reached', 410, req);
+	}
+	// D1, not eventually-consistent KV, authorizes public and Agent downloads alike.
+	const claim = await env.DB.prepare(
+		`UPDATE files SET downloads = downloads + 1
+		 WHERE id = ? AND is_deleted = 0 AND (expires_at IS NULL OR expires_at > ?)
+		 AND (unlimited = 1 OR downloads < max_downloads) RETURNING downloads`,
+	)
+		.bind(token, Date.now())
+		.first();
+	if (!claim) return errorResponse('File expired, deleted, or download limit reached', 410, req);
+	const meta = {
+		key: file.key,
+		owner: file.owner,
+		name: file.filename,
+		originalName: file.filename,
+		mime: file.mime,
+		size: file.file_size,
+		expires: file.expires_at,
+		downloads: claim.downloads,
+		unlimitedDownloads: !!file.unlimited,
+		maxDownloads: file.max_downloads,
+	};
+	try {
 		await env.TOKENS.put(`tokens:${token}`, JSON.stringify(meta));
+	} catch {
+		console.error('Unable to refresh download metadata cache');
 	}
 	const obj = await env.MY_BUCKET.get(meta.key);
 	if (!obj) {
@@ -550,9 +494,23 @@ async function handleDownload(req, env, token) {
 	const range = req.headers.get('range');
 	const contentLength = meta.size || obj.size;
 	if (range) {
-		const parts = range.replace(/bytes=/, '').split('-');
-		const start = parseInt(parts[0], 10);
-		const end = parts[1] ? parseInt(parts[1], 10) : contentLength - 1;
+		await obj.body.cancel();
+		const parts = /^bytes=(\d*)-(\d*)$/.exec(range);
+		const suffix = parts && !parts[1] ? Number(parts[2]) : null;
+		const start = suffix !== null ? Math.max(0, contentLength - suffix) : Number(parts?.[1]);
+		const end = parts?.[1] && parts[2] ? Math.min(Number(parts[2]), contentLength - 1) : contentLength - 1;
+		if (
+			!parts ||
+			(!parts[1] && !parts[2]) ||
+			(suffix !== null && (!Number.isSafeInteger(suffix) || suffix <= 0)) ||
+			!Number.isSafeInteger(start) ||
+			!Number.isSafeInteger(end) ||
+			start < 0 ||
+			start >= contentLength ||
+			end < start
+		) {
+			return errorResponse('Range not satisfiable', 416, req);
+		}
 		const chunkSize = end - start + 1;
 		const rangeObj = await env.MY_BUCKET.get(meta.key, {
 			range: { offset: start, length: chunkSize },
@@ -763,6 +721,8 @@ async function handlePublicFileStatus(req, env, token) {
 	if (req.method !== 'GET') {
 		return errorResponse('Method not allowed', 405, req);
 	}
+	const limit = await enforceRateLimit(env, `rl:public-status:ip:${getClientIP(req)}`, 120, 60 * 1000, req);
+	if (limit) return limit;
 	const metaRaw = await env.TOKENS.get(`tokens:${token}`);
 	if (!metaRaw) {
 		return jsonResponse(
@@ -962,20 +922,25 @@ async function handleGeneratePreview(req, env, token) {
 	}
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
+	const ipLimit = await enforceRateLimit(env, `rl:preview-issue:ip:${ipAddress}`, 60, 60 * 1000, req);
+	if (ipLimit) return ipLimit;
+	const userLimit = await enforceRateLimit(env, `rl:preview-issue:user:${authUser.sub}`, 30, 60 * 1000, req);
+	if (userLimit) return userLimit;
 	try {
-		const meta = await env.TOKENS.get(`tokens:${token}`, 'json');
-		if (!meta) {
+		const file = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(token).first();
+		if (!file || file.is_deleted) {
 			return errorResponse('File not found', 404, req);
 		}
-		if (meta.expires && Date.now() > meta.expires) {
+		if (authUser.sub !== file.owner && authUser.role !== 'admin') {
+			return errorResponse('Forbidden', 403, req);
+		}
+		if (file.expires_at && Date.now() >= file.expires_at) {
 			return errorResponse('File expired', 410, req);
 		}
-		if (!isPreviewableFile(meta.mime)) {
+		if (!isPreviewableFile(file.mime)) {
 			return errorResponse('File type not previewable', 400, req);
 		}
-		if (authUser.sub !== meta.owner) {
-		}
-		const previewToken = await generatePreviewToken(token);
+		const previewToken = crypto.randomUUID();
 		const previewExpiry = Date.now() + 5 * 60 * 1e3;
 		await env.TOKENS.put(
 			`preview:${token}:${previewToken}`,
@@ -998,8 +963,8 @@ async function handleGeneratePreview(req, env, token) {
 			ipAddress,
 			userAgent,
 			details: {
-				filename: meta.name,
-				mime: meta.mime,
+				filename: file.filename,
+				mime: file.mime,
 				previewExpiry: new Date(previewExpiry).toISOString(),
 			},
 			success: true,
@@ -1053,11 +1018,13 @@ async function handleGetUploadLimits(req, env) {
 	return jsonResponse(limits, 200, req, env);
 }
 async function handlePreview(req, env, token, previewToken) {
+	if (req.method !== 'GET') return errorResponse('Method not allowed', 405, req);
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
+	const limit = await enforceRateLimit(env, `rl:preview:ip:${ipAddress}`, 60, 60 * 1000, req);
+	if (limit) return limit;
 	try {
-		const isValidToken = await validatePreviewToken(previewToken, token);
-		if (!isValidToken) {
+		if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(previewToken)) {
 			return errorResponse('Invalid preview token', 403, req);
 		}
 		const previewKey = `preview:${token}:${previewToken}`;
@@ -1073,27 +1040,39 @@ async function handlePreview(req, env, token, previewToken) {
 			await env.TOKENS.delete(previewKey);
 			return errorResponse('Preview session exhausted', 410, req);
 		}
-		const meta = await env.TOKENS.get(`tokens:${token}`, 'json');
-		if (!meta) {
+		const file = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(token).first();
+		if (!file || file.is_deleted) {
 			return errorResponse('File not found', 404, req);
 		}
-		if (meta.expires && Date.now() > meta.expires) {
+		if (file.expires_at && Date.now() >= file.expires_at) {
 			return errorResponse('File expired', 410, req);
 		}
-		if (!isPreviewableFile(meta.mime)) {
+		if (!isPreviewableFile(file.mime)) {
 			return errorResponse('File type not previewable', 400, req);
 		}
-		const obj = await env.MY_BUCKET.get(meta.key);
+		const obj = await env.MY_BUCKET.get(file.key);
 		if (!obj) {
 			return errorResponse('File not found in storage', 404, req);
 		}
-		previewData.usedCount++;
-		if (previewData.usedCount >= previewData.maxUses) {
+		let claim;
+		try {
+			claim = await env.DB.prepare(
+				'INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO NOTHING RETURNING key',
+			)
+				.bind(`used:preview:${previewToken}`, Date.now())
+				.first();
+		} catch (error) {
+			await obj.body.cancel();
+			throw error;
+		}
+		if (!claim) {
+			await obj.body.cancel();
+			return errorResponse('Preview session exhausted', 410, req);
+		}
+		try {
 			await env.TOKENS.delete(previewKey);
-		} else {
-			await env.TOKENS.put(previewKey, JSON.stringify(previewData), {
-				expirationTtl: Math.max(1, Math.floor((previewData.expiresAt - Date.now()) / 1e3)),
-			});
+		} catch {
+			console.error('Unable to expire preview metadata cache');
 		}
 		await logAuditEvent(env, {
 			userId: previewData.userId,
@@ -1103,32 +1082,35 @@ async function handlePreview(req, env, token, previewToken) {
 			ipAddress,
 			userAgent,
 			details: {
-				filename: meta.name,
-				mime: meta.mime,
+				filename: file.filename,
+				mime: file.mime,
 				previewToken: previewToken.substring(0, 8) + '...',
-				usedCount: previewData.usedCount,
+				usedCount: 1,
 			},
 			success: true,
 		});
-		return new Response(obj.body, {
-			headers: {
-				'Content-Type': meta.mime || 'application/octet-stream',
-				'Content-Length': (meta.size || obj.size).toString(),
-				'X-File-Name': meta.name,
-				'X-Preview-Mode': 'true',
-				'X-Original-Name': meta.originalName || meta.name,
-				'Cache-Control': 'no-store, no-cache, must-revalidate, private, max-age=0',
-				Pragma: 'no-cache',
-				Expires: '0',
-				// Security headers
-				'X-Content-Type-Options': 'nosniff',
-				'X-Frame-Options': 'SAMEORIGIN',
-				'Referrer-Policy': 'strict-origin-when-cross-origin',
-				// CORS headers for preview access
-				'Access-Control-Allow-Origin': '*',
-				'Access-Control-Expose-Headers': 'Content-Length, X-File-Name, X-Original-Name, X-Preview-Mode',
-			},
-		});
+		return addCorsHeaders(
+			new Response(obj.body, {
+				headers: {
+					'Content-Type': file.mime || 'application/octet-stream',
+					'Content-Length': obj.size.toString(),
+					'X-File-Name': encodeURIComponent(file.filename),
+					'X-Preview-Mode': 'true',
+					'X-Original-Name': encodeURIComponent(file.filename),
+					'Cache-Control': 'no-store, no-cache, must-revalidate, private, max-age=0',
+					Pragma: 'no-cache',
+					Expires: '0',
+					// Security headers
+					'X-Content-Type-Options': 'nosniff',
+					'X-Frame-Options': 'SAMEORIGIN',
+					'Referrer-Policy': 'no-referrer',
+					'Content-Security-Policy': "sandbox; default-src 'none'; base-uri 'none'",
+					'Access-Control-Expose-Headers': 'Content-Length, X-File-Name, X-Original-Name, X-Preview-Mode',
+				},
+			}),
+			req,
+			env,
+		);
 	} catch (error) {
 		console.error('Preview error:', error);
 		await logAuditEvent(env, {

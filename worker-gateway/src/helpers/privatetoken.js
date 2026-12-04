@@ -28,7 +28,8 @@ async function verifyPrivateUploadToken(env, presented) {
 	const storedHash = await getSetting(env, 'private_upload_token_hash', null);
 	if (storedHash) {
 		const presentedHash = await sha256Hex(presented);
-		if (timingSafeEqualStr2(presentedHash, storedHash)) return true;
+		// A managed rotation overrides the deployment fallback; the old key must not remain valid.
+		return timingSafeEqualStr2(presentedHash, storedHash);
 	}
 	const envToken = env.PRIVATE_UPLOAD_TOKEN;
 	if (envToken && typeof envToken === 'string' && timingSafeEqualStr2(presented, envToken)) {
