@@ -313,6 +313,50 @@ not real-provider acceptance or a rerun of the application's previous full suite
 The application runtime is unchanged; real human solve/redeem/replay remains
 outstanding. Nothing was deployed, and no verification protection was relaxed.
 
+## First manual native-control trace and readiness correction (2026-12-05)
+
+Manual run `524b1333-7f34-4193-be19-8bd0e8d45cae` is saved by the local sink.
+Times below are Asia/Shanghai, 2026-12-05:
+
+- 01:08:29.183: first issuance completed, fingerprint `837d7843e26258b6`.
+- 01:08:29.197-198: `bindTo()` called/returned. The old `bind_ready` name was
+  misleading: this was not the SDK's ready callback.
+- 01:08:31.102: the SDK requested renewal, **before** the manual click.
+- 01:08:31.421: manual click, while that issuance was pending.
+- 01:08:31.866: renewed fingerprint `6d2518defef7f8b8` received.
+- 01:08:32.629: final SDK error `server_token_invalid`, class `server_token`,
+  reason `used`, attempt 1, `willRetry=false`. No success callback or protected
+  login/validation request was reached.
+
+This reproduces a token error outside Vue, but it does not reveal the first
+init response or which token entered each encrypted init. Distinct issuance
+fingerprints alone do not establish the cause of the first upstream refusal.
+Do not infer a risk block, a user double-click, or an SDK race from this trace.
+
+Downloaded the current public core again; SHA-256 still matches the inspected
+`8ec1af6f1e8859bccc7ce365c6385152990a6ab5a6f3f7cdede6a0e74d448f59` build.
+In this build `bindTo` installs its click listener only after config preload
+settles. An unmodified-SDK, **closed-fixture** check injects explicit `used`
+responses and confirms: clicking during renewal and not clicking at all both
+produce the same two-preload-request/final-error sequence. The former click
+does not start a third request. A single popup `verify()` control sends nothing
+before its click and one fixture init after it. These are lifecycle tests, not
+evidence that real fresh tokens are invalid. Script/report:
+`F:\cloudflare-r2-fileshare\work\captcha-sdk-first-start-check.mjs` and
+`captcha-sdk-first-start-report.json`.
+
+Corrected the native control: keep its button disabled until the actual SDK
+`onReady`, record `bind_returned` separately from `widget_ready`, and disable the
+button on error. Nine diagnostic checks now pass, including pending preload and
+preload refusal, plus the three unmodified-SDK controls. Zero real captcha or
+issuer requests were made by these automated checks. Application runtime and
+backend/provider protections remain unchanged; nothing was deployed.
+
+The next decisive existing evidence is the **earliest** `/v1/challenge/init`
+response in this manual run (and, if several, their response order), not only
+the final `used` callback. Request response bodies only, not token-bearing
+requests/HARs. The real-provider fault and human acceptance remain unresolved.
+
 ## Release checklist (not performed)
 
 1. Confirm the real Captcha.la app hostname allowlist and `server_token_required=true`.

@@ -393,3 +393,20 @@ This release supersedes the local-only status of the preceding UI/agent sections
   deployments are unchanged. The preview continues on the same 5175 origin with
   its separate 8788 API and persisted local state. Work-only diagnostic scripts
   remain outside the Git repository.
+
+## Native manual trace follow-up (2026-12-05)
+
+- Manual run `524b1333-7f34-4193-be19-8bd0e8d45cae` issued two different token
+  fingerprints and entered renewal before the user clicked; it ended in `used`
+  without reaching SDK success or backend login. This is not evidence that the
+  user's environment is blocked, nor does the trace include the first init error.
+- Corrected the work-only page's premature `bind_ready` label and enabled state:
+  it now waits for official `onReady` and reports method return separately.
+- Three closed-fixture tests of the unmodified current SDK show that a click
+  during preload renewal does not initiate another request: the SDK has not yet
+  attached its bound click handler. The same fixture error occurs without a
+  click. Nine diagnostic-tool checks pass, including pending/refused preload.
+  These tests do not contact a real captcha/issuer or prove live acceptance.
+- No application code, online deployment, credential, setting or security limit
+  changed. The missing decisive evidence is the earliest init response from the
+  existing manual Network session. Details and artifact names are in `CAPTCHA.md`.
