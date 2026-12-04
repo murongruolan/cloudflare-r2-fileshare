@@ -375,7 +375,10 @@ own host. Our issuer follows this contract; the older PHP demo's
 `apiv1.captcha.la` is not a reason to change production URLs or pin the browser
 host. The reference also says a server token is consumed once per successful pass
 flow. That documented behavior does not explain the user's first-init `used`.
-It does not, by itself, prove a supplier implementation defect either.
+It does not, by itself, prove a supplier implementation defect either. The later
+cross-check below also finds a conflicting consumption description in the
+official error-handling guide; do not treat the API reference alone as a
+definitive account of runtime consumption.
 
 Performed exactly **two issuance-only** calls at 01:24:29-30 Asia/Shanghai:
 form-urlencoded and JSON, both `action=login`, `ttl=300`, `max_uses=1`, through
@@ -400,6 +403,56 @@ increase `max_uses`, disable `server_token_required`, or add more frontend retry
 machinery as a substitute. No new automated real-captcha attempt was made.
 Application source, existing validation/replay/rate limits and production state
 are unchanged. Human solve/redeem/replay acceptance remains outstanding.
+
+## Public-key live controls and transport boundary (2026-12-05)
+
+Two bounded runs with the official **public** always-pass credentials completed
+the actual vendor flow: issue with `max_uses=1` -> unmodified SDK -> `pt_test_`
+success -> vendor `/v1/validate` returns `valid=true`, `test=true` -> replay returns
+`valid=false`, `token_invalid`. A new widget with that same server token returns
+`server_token_exhausted`, `reason=used`. The current CDN SDK SHA-256 still matches
+the inspected build. Each run sent two init requests, one issuance and two
+validations; no real application credential was used or changed. This proves a
+working public-test vendor transport/SDK control, **not** human verification or
+acceptance by this application's protected login handler.
+
+Two separately bounded negative-control runs used our real public app key and a
+deliberately nonexistent server token. Each sent exactly one init, no issuance
+or solve, and received `server_token_invalid`, `reason=expired`, with no challenge.
+Do not equate `expired` with a known previously-issued token in this control, or
+assume it explains the user's different `used` response.
+
+Expanded closed-fixture tests of the unmodified SDK: five controls now pass.
+The two new cases inject a first clock-skew error or a transport failure, then a
+`used` response on the next host. Even with `retry='never'`, this SDK can fail
+over from `apiv1-n5.captcha.la` to `apiv1-n5.captchala.com`, ending in `used`.
+Both HTTP attempts lack `X-Captchala-Attempt`; its absence does not prove that
+only one HTTP request occurred. An explicit value of 2 does show a later SDK
+init attempt, but host failover can reuse the same attempt number. These are
+synthetic transport controls, **not** a reproduction or diagnosis of the user's
+manual first-init refusal. No SDK or browser detection signal was modified.
+
+Official documentation is internally inconsistent on consumption: the API
+reference describes successful-flow consumption; the error-handling guide says
+each challenge start consumes one use. Record both rather than asserting a
+supplier bug from only one description. Source/fixture behavior does not
+overrule the user's observed first-init `used`.
+
+Artifacts outside Git:
+
+- `F:\cloudflare-r2-fileshare\work\captcha-public-control.mjs` and its `-report.json`
+- `F:\cloudflare-r2-fileshare\work\captcha-invalid-token-control.mjs` and its `-report.json`
+- `F:\cloudflare-r2-fileshare\work\captcha-sdk-first-start-check.mjs` / `captcha-sdk-first-start-report.json`
+
+All nine existing native diagnostic checks pass again, with zero real vendor
+requests in those fixture checks. No application source or provider security
+setting changed, no test key entered application configuration, and nothing was
+deployed. The earlier four-case fixture assertion initially assumed clock-skew
+recovery would increment the HTTP header; the actual unmodified SDK disproved
+that assumption. The corrected five-case suite verifies the observed host
+failover explicitly. An initial diagnostic launch also lacked the configured
+Playwright browser path; setting the existing work browser path fixed the
+launcher, without downloading or changing dependencies.
 
 ## Release checklist (not performed)
 

@@ -428,3 +428,22 @@ This release supersedes the local-only status of the preceding UI/agent sections
   are retained in `work`; see `CAPTCHA.md`. No extra user clicking, speculative
   application patch, provider weakening, or deployment was performed. The fault
   is **not claimed fixed** and real human solve/redeem/replay is still outstanding.
+
+## Live public-key control and bounded negative control (2026-12-05)
+
+- Actual official public test keys pass issue -> original SDK -> vendor validate;
+  pass-token replay and one-use server-token reuse are both rejected. Repeated
+  once after final diagnostic assertions; both runs pass. The CDN SDK hash is
+  unchanged. This is not this application's protected login or human acceptance.
+- Two single-request controls with the real public app key and a nonexistent
+  token return `invalid/expired`, no challenge. No real-app token was issued or
+  real captcha solved by these controls; they do not explain manual `used`.
+- Five unmodified-SDK closed-fixture controls now pass. Host failover can occur
+  under `retry=never` without incrementing `X-Captchala-Attempt`; do not infer
+  request uniqueness from that header's absence. Nine native diagnostic checks
+  also pass. Fixture runs make zero real vendor/issuer requests.
+- Official API and error-handling docs disagree on consumption timing. Preserve
+  that uncertainty; neither it nor synthetic failover proves the manual cause.
+  Work scripts/reports and full boundaries are documented in `CAPTCHA.md`.
+- No application-code, dependency, configuration, provider protection or deployed
+  state changed. Public test keys remain confined to standalone work scripts.
