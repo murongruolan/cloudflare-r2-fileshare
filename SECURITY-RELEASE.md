@@ -2,8 +2,8 @@
 
 ## Decision and scope
 
-The three supported modes are ready for normal production use after the security
-patch below is deployed. The user reports one successful production Captcha.la
+The three supported modes and the security patch below are now deployed for
+normal production use. The user reports one successful production Captcha.la
 verification and subsequent non-interactive passes. This is human feedback, not
 a captured vendor-success/business-redemption/replay trace. The old localhost
 first-init `used` error has no proven cause and is not claimed repaired by a
@@ -108,11 +108,40 @@ that the entire application or either external provider has no vulnerabilities.
 - Reports and reversible deployment commands:
   `F:\cloudflare-r2-fileshare\work\release-20261205-security`.
 
+## Actual production receipt
+
+- Deployed source commit: `5bd3c2e0e8414f643228f1a65dfa27af824f5bbd`.
+- Active Worker version: `824466f2-d7f1-44ee-8c6c-8ca9fab79030`.
+- Worker deployment: `048184bf-d832-49f2-ae0e-4a6c7ef51539` (100% traffic).
+- Module: 115,131 bytes; SHA-256
+  `66f22f2310778fea2ff30f0ff760aa8148c42d87ecd53159a36c2366d794d5f0`.
+- All 13 binding fingerprints, runtime settings and cleanup schedules match the
+  pre-release snapshot. Worker workers.dev and preview URLs are now disabled;
+  the custom API still passes real HTTP checks.
+- Pages remains `4579c325-8045-46a3-8c09-fd07a41ca30e`, with the same entry SHA-256
+  `7a3482ef0b122811cab81895ca7172cf3b011badd992d13928a16e8de07c5be9`.
+- Both before/after live negative-check groups pass: protected routes reject
+  missing/substituted/fabricated proofs and duplicate fabricated proofs. The
+  final selected provider for our proxy exit is Turnstile; this does not tell
+  whether the stored mode is forced CF or Automatic. No mode was changed.
+- Registration remains disabled. No real account credentials or transfer key
+  were retrieved, no user's file was touched, and no production data migration
+  or positive real-human transaction was performed by this release.
+- Immediate code rollback target: `9065511b-8702-4ad9-9aae-637f88fbcfdf`.
+  `control.mjs rollback --execute` preserves the closed alternate hostnames;
+  `control.mjs restore --execute` reactivates this security version. Both version
+  binding contracts were checked. This new release did not repeat the prior
+  live rollback rehearsal or claim that these local-only scripts are on GitHub.
+
 ## Residual risks and operating boundaries
 
 - CAPTCHA does not stop all automation, paid human-solving, compromised trusted
   accounts/keys or botnets. Real region changes can choose either provider;
   this is expected, not an exemption. Keep provider risk controls enabled.
+- Adding another provider also adds a trusted external service and browser SDK.
+  Vendor compromise/outage and SDK supply-chain risk are not eliminated by
+  strict token validation. Only the documented official loader/SDK is used;
+  never add an arbitrary visitor-controlled script or validation endpoint.
 - Shared quotas cap application-triggered supplier expenditure but can be
   deliberately exhausted, denying legitimate verification until their window
   resets. They prioritize cost containment over availability under attack;
@@ -134,6 +163,10 @@ that the entire application or either external provider has no vulnerabilities.
   or write permissions. No claim is made that all existing edge rules, Agent
   exceptions or billing alerts were inspected/configured. Workers Logs is not
   enabled by this patch; existing redacted D1 audit events remain in use.
+- R2 public-bucket/domain policy and account billing-alert configuration are
+  outside these authorized read scopes and were not audited. Keep the bucket
+  private and any Agent WAF exceptions limited to the exact private transfer
+  paths/methods, not all requests carrying an Authorization/header placeholder.
 - Real mainland/overseas client observations and a captured successful real-app
   business redemption/replay trace are not represented by synthetic geography
   fixtures, our supplier negative control or the user's first-success report.

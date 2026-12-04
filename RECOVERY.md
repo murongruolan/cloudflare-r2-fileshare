@@ -520,3 +520,17 @@ it does **not** supersede the unresolved real Captcha.la acceptance result.
   complete WAF/billing audit is claimed. The old localhost `used` cause and a
   captured real-app redemption/replay trace remain unproven, not silently
   reported as passing. See the subsequent deployment receipt for live IDs.
+
+### Final security deployment receipt
+
+Source `5bd3c2e` is now at Worker version
+`824466f2-d7f1-44ee-8c6c-8ca9fab79030`, deployment
+`048184bf-d832-49f2-ae0e-4a6c7ef51539` (100%). All 13 original binding
+fingerprints/runtime settings/schedules are retained. workers.dev and preview
+URLs are disabled; the existing custom API still passes live checks. Pages and
+its tested entry hash are unchanged. Registration remains closed, and no
+CAPTCHA mode/provider policy/credential/data/schema change occurred. Before/after
+live negative checks pass. New guarded rollback/restore commands and detailed
+operating caveats are under `work\release-20261205-security\OPERATIONS.md`;
+the prior captcha release script deliberately refuses this later deployment.
+See `SECURITY-RELEASE.md` for full evidence and residual-risk assessment.
