@@ -7,11 +7,12 @@ import AdminSettings from '../src/components/AdminSettings.vue'
 import Home from '../src/views/Home.vue'
 import Login from '../src/views/Login.vue'
 import { usePublicConfigStore } from '../src/stores/publicConfig'
-import { useTurnstile } from '../src/composables/useTurnstile'
 import { setLocale } from '../src/i18n'
 
 const mock = vi.hoisted(() => ({
   getConfig: vi.fn(),
+  getCaptchaConfig: vi.fn(),
+  updateCaptchaMode: vi.fn(),
   pickup: vi.fn(),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
@@ -35,9 +36,9 @@ vi.mock('../src/composables/useToast', () => ({
 // eslint-disable-next-line vue/one-component-per-file
 const TurnstileStub = defineComponent({
   name: 'TurnstileStub',
-  props: { modelValue: { type: String, default: '' }, siteKey: { type: String, default: '' } },
-  emits: ['update:modelValue', 'expired', 'error'],
-  template: `<button type="button" data-test="challenge" @click="$emit('update:modelValue', 'fresh-challenge')">Verify</button>`,
+  props: { siteKey: { type: String, default: '' } },
+  emits: ['verify', 'expired', 'error'],
+  template: `<button type="button" data-test="challenge" @click="$emit('verify', 'fresh-challenge')">Verify</button>`,
 })
 // eslint-disable-next-line vue/one-component-per-file
 const LinkStub = defineComponent({
@@ -49,7 +50,7 @@ function render(component) {
   return mount(component, {
     global: {
       plugins: [createPinia()],
-      stubs: { VueTurnstile: TurnstileStub, RouterLink: LinkStub },
+      stubs: { TurnstileWidget: TurnstileStub, RouterLink: LinkStub },
     },
   })
 }
@@ -59,6 +60,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.resetAllMocks()
   mock.getConfig.mockResolvedValue({ data: { registrationEnabled: true } })
+  mock.getCaptchaConfig.mockImplementation((action) =>
+    Promise.resolve({ data: { provider: 'turnstile', siteKey: 'fixture', action } }),
+  )
   mock.getSettings.mockResolvedValue({ data: { registration_enabled: 'true' } })
   mock.getPrivateTokenStatus.mockResolvedValue({ data: { configured: true } })
 })
@@ -126,6 +130,7 @@ describe('homepage features', () => {
 describe('pickup form', () => {
   it('removes the explanation and visible label but keeps a localized accessible name', async () => {
     const wrapper = render(PickupForm)
+    await flushPromises()
     expect(wrapper.find('label[for="pickup-code"]').exists()).toBe(false)
     expect(wrapper.findAll('p')).toHaveLength(0)
     expect(wrapper.get('#pickup-code').attributes('aria-label')).toBe('Pickup code')
@@ -140,12 +145,16 @@ describe('pickup form', () => {
   it('requires verification, normalizes the code, and navigates by returned token', async () => {
     mock.pickup.mockResolvedValue({ data: { valid: true, downloadToken: 'file-token' } })
     const wrapper = render(PickupForm)
+    await flushPromises()
     await wrapper.get('#pickup-code').setValue('abcd2345')
     expect(wrapper.get('button[type="submit"]').element.disabled).toBe(true)
     await wrapper.get('[data-test="challenge"]').trigger('click')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(mock.pickup).toHaveBeenCalledWith('ABCD2345', 'fresh-challenge')
+    expect(mock.pickup).toHaveBeenCalledWith('ABCD2345', {
+      provider: 'turnstile',
+      token: 'fresh-challenge',
+    })
     expect(mock.push).toHaveBeenCalledWith({ name: 'Download', params: { token: 'file-token' } })
     expect(wrapper.get('button[type="submit"]').element.disabled).toBe(true)
     wrapper.unmount()
@@ -156,6 +165,7 @@ describe('pickup form', () => {
       response: { status: 429, data: { error: 'Too many requests' } },
     })
     const wrapper = render(PickupForm)
+    await flushPromises()
     await wrapper.get('#pickup-code').setValue('ABCD2345')
     await wrapper.get('[data-test="challenge"]').trigger('click')
     await wrapper.get('form').trigger('submit')
@@ -168,14 +178,20 @@ describe('pickup form', () => {
 
   it('invalidates expired or errored human verification', async () => {
     const wrapper = render(PickupForm)
+    await flushPromises()
     await wrapper.get('#pickup-code').setValue('ABCD2345')
     await wrapper.get('[data-test="challenge"]').trigger('click')
     wrapper.findComponent(TurnstileStub).vm.$emit('expired')
     await flushPromises()
     expect(wrapper.get('button[type="submit"]').element.disabled).toBe(true)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Retry verification')
+      .trigger('click')
+    await flushPromises()
     wrapper.findComponent(TurnstileStub).vm.$emit('error', 'network')
     await flushPromises()
-    expect(wrapper.text()).toContain('Verification failed')
+    expect(wrapper.text()).toContain('Human verification could not be loaded')
     wrapper.unmount()
   })
 })
@@ -246,23 +262,10 @@ describe('administration', () => {
 })
 
 describe('verification retry', () => {
-  it('does not substitute a testing site key when production configuration is missing', () => {
-    vi.stubEnv('PROD', true)
-    vi.stubEnv('DEV', false)
-    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
-    try {
-      const gate = useTurnstile()
-      expect(gate.effectiveSiteKey.value).toBe('')
-      expect(gate.error.value).toContain('not configured')
-      expect(gate.isTokenValid()).toBe(false)
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
-
   it('resets both the token and widget after a rejected login', async () => {
     mock.login.mockRejectedValue({ response: { data: { error: 'Invalid credentials' } } })
     const wrapper = render(Login)
+    await flushPromises()
     await wrapper.get('#username').setValue('alice')
     await wrapper.get('#password').setValue('incorrect-password')
     await wrapper.get('[data-test="challenge"]').trigger('click')
@@ -272,13 +275,5 @@ describe('verification retry', () => {
     expect(wrapper.get('button[type="submit"]').element.disabled).toBe(true)
     expect(mock.replace).not.toHaveBeenCalled()
     wrapper.unmount()
-  })
-
-  it('increments the render key when a consumed token is reset', () => {
-    const gate = useTurnstile()
-    gate.onVerify('single-use')
-    gate.resetTurnstile()
-    expect(gate.turnstileToken.value).toBe('')
-    expect(gate.widgetKey.value).toBe(1)
   })
 })

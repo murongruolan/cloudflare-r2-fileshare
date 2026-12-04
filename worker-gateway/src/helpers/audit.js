@@ -43,13 +43,8 @@ async function logAuditEvent(
 	}
 }
 function getClientIP(req) {
-	return (
-		req.headers.get('CF-Connecting-IP') ||
-		req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-		req.headers.get('X-Real-IP') ||
-		req.headers.get('X-Client-IP') ||
-		'unknown'
-	);
+	// Cloudflare supplies this header. Client-controlled forwarding headers must not split rate-limit buckets.
+	return req.headers.get('CF-Connecting-IP') || 'unknown';
 }
 function parseBrowserInfo(userAgent) {
 	if (!userAgent) return { browser: 'unknown', os: 'unknown', device: 'unknown' };

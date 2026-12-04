@@ -17,14 +17,205 @@ const turnstileScript = `
     reset() {},
   };
   const callback = new URL(document.currentScript.src).searchParams.get('onload');
-  window[callback]();
+  if (callback) window[callback]();
+`
+
+const captchalaScript = `
+  let count = 0;
+  window.loadCaptchala = callback => callback();
+  window.Captchala = {
+    init(options) {
+      let success, expired, error, container;
+      const id = ++count;
+      const instance = {
+        onSuccess(cb) { success = cb; return this; },
+        onExpired(cb) { expired = cb; return this; },
+        onError(cb) { error = cb; return this; },
+        appendTo(element) {
+          container = element;
+          for (const [name, callback] of [
+            ['verify', () => success({ token: 'pt_browser_' + id })],
+            ['expire', () => expired()],
+            ['error', () => error()],
+          ]) {
+            const button = document.createElement('button');
+            button.type = 'button'; button.textContent = 'Test ' + name;
+            button.dataset.testid = 'captchala-' + name;
+            button.onclick = callback; container.appendChild(button);
+          }
+          return this;
+        },
+        destroy() { container?.replaceChildren(); },
+      };
+      window.__captchaOptions = options;
+      return instance;
+    },
+  };
 `
 
 const screenshot = (page, name) =>
   page.screenshot({ path: test.info().outputPath(name), fullPage: true, animations: 'disabled' })
 
-async function fixture(page, { registration = true, role = null, locale = 'en' } = {}) {
-  const state = { registration, configured: true, uploads: [], calls: [], failedPickup: false }
+for (const provider of ['turnstile', 'captchala']) {
+  test(`${provider} protects all four public entrypoints with scene-specific proofs`, async ({
+    page,
+  }) => {
+    const { state, errors } = await fixture(page, { mode: provider })
+    const verify = () => page.getByTestId(`${provider}-verify`).click()
+    await page.goto('/')
+    await page.getByLabel('Pickup code', { exact: true }).fill('abcd2345')
+    await verify()
+    await page.getByRole('button', { name: 'Retrieve file', exact: true }).click()
+    await expect(page).toHaveURL(/\/r\/test-file$/)
+    const download = page.getByRole('button', { name: 'Download', exact: true })
+    await expect(download).toBeDisabled()
+    await verify()
+    const downloaded = page.waitForEvent('download')
+    await download.click()
+    expect((await downloaded).suggestedFilename()).toBe('hello.txt')
+    await page.goto('/login')
+    await page.getByLabel('Username', { exact: true }).fill('alice')
+    await page.getByLabel('Password', { exact: true }).fill('incorrect-password')
+    await verify()
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeDisabled()
+    await page.goto('/register')
+    await page.getByLabel('Full Name', { exact: true }).fill('Alice')
+    await page.getByLabel('Username', { exact: true }).fill('alice')
+    await page.getByLabel('Password', { exact: true }).fill('test-password-123')
+    await page.getByLabel('Confirm Password', { exact: true }).fill('test-password-123')
+    await verify()
+    await page.getByRole('button', { name: 'Create Account', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Create Account', exact: true })).toBeDisabled()
+    for (const path of ['/pickup', '/auth/login', '/auth/register']) {
+      const call = state.calls.find((c) => c.path === path)
+      expect(call?.data.captcha.provider).toBe(provider)
+      expect(call.data.captcha.token).toBeTruthy()
+      expect(call.data.turnstileToken).toBeUndefined()
+    }
+    const downloadCall = state.calls.find((c) => c.path === '/r/test-file')
+    expect(downloadCall.headers['x-captcha-provider']).toBe(provider)
+    expect(downloadCall.search).toBe('')
+    for (const action of ['login', 'register', 'pickup', 'download'])
+      expect(
+        state.calls.some((c) => c.path === '/captcha/config' && c.search === '?action=' + action),
+      ).toBe(true)
+    expect(errors).toEqual([])
+  })
+}
+
+for (const [country, provider] of [
+  ['CN', 'captchala'],
+  ['HK', 'turnstile'],
+  ['US', 'turnstile'],
+]) {
+  test(`automatic ${country} configuration renders ${provider} in both mobile languages`, async ({
+    page,
+  }) => {
+    const { errors } = await fixture(page, { mode: 'auto', country, locale: null })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    for (const language of ['中文', 'EN']) {
+      await page.getByRole('button', { name: language, exact: true }).click()
+      await expect(page.getByTestId(`${provider}-verify`)).toBeVisible()
+      await expect(
+        page.getByTestId(`${provider === 'turnstile' ? 'captchala' : 'turnstile'}-verify`),
+      ).toHaveCount(0)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true)
+      if (provider === 'captchala')
+        expect(await page.evaluate(() => window.__captchaOptions)).toMatchObject({
+          serverToken: 'sct_browser_fixture',
+          action: 'pickup',
+          offlineFallback: false,
+        })
+    }
+    await screenshot(page, `verification-${country}-mobile.png`)
+    expect(errors).toEqual([])
+  })
+}
+
+test('administrator saves all three verification modes without reopening registration', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { role: 'admin', registration: false })
+  await page.goto('/dashboard')
+  await page.getByRole('tab', { name: 'Site settings', exact: true }).click()
+  for (const label of ['Captcha.la', 'Automatic by region', 'Cloudflare Turnstile']) {
+    await page.getByRole('radio', { name: label, exact: true }).check()
+    await page.getByRole('button', { name: 'Save verification setting', exact: true }).click()
+    await expect(
+      page.getByText('Verification setting saved. New requests use the selected mode.'),
+    ).toBeVisible()
+    expect(state.registration).toBe(false)
+  }
+  expect(
+    state.calls
+      .filter((c) => c.path === '/admin/settings' && c.method === 'POST')
+      .map((c) => c.data),
+  ).toEqual([
+    { captcha_mode: 'captchala' },
+    { captcha_mode: 'auto' },
+    { captcha_mode: 'turnstile' },
+  ])
+  expect(errors).toEqual([])
+})
+
+test('Captcha.la network errors and expiration clear the proof and never auto-switch to CF', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  state.sdkFault = true
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Human verification could not be loaded')
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
+  await expect(page.getByTestId('turnstile-verify')).toHaveCount(0)
+  state.sdkFault = false
+  await page.getByRole('button', { name: 'Retry verification', exact: true }).click()
+  await page.getByLabel('Pickup code', { exact: true }).fill('ABCD2345')
+  await page.getByTestId('captchala-verify').click()
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeEnabled()
+  await page.getByTestId('captchala-expire').click()
+  await expect(page.getByRole('button', { name: 'Retrieve file', exact: true })).toBeDisabled()
+  await expect(page.getByRole('alert')).toHaveText('Token expired, please try again')
+  await expect(page.getByTestId('captchala-verify')).toHaveCount(0)
+  expect(state.calls.filter((c) => c.path === '/pickup')).toHaveLength(0)
+  expect(errors).toEqual([])
+})
+
+test('rate-limited configuration honors Retry-After and requires manual retry', async ({
+  page,
+}) => {
+  const { state, errors } = await fixture(page, { mode: 'captchala' })
+  state.configStatus = 429
+  await page.goto('/')
+  await expect(
+    page.getByRole('button', { name: 'Please wait before trying again.', exact: true }),
+  ).toBeDisabled()
+  state.configStatus = 200
+  await expect(page.getByRole('button', { name: 'Retry verification', exact: true })).toBeEnabled()
+  expect(state.calls.filter((c) => c.path === '/captcha/config')).toHaveLength(1)
+  await page.getByRole('button', { name: 'Retry verification', exact: true }).click()
+  await expect(page.getByTestId('captchala-verify')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+async function fixture(
+  page,
+  { registration = true, role = null, locale = 'en', mode = 'turnstile', country = 'US' } = {},
+) {
+  const state = {
+    registration,
+    configured: true,
+    uploads: [],
+    calls: [],
+    failedPickup: false,
+    mode,
+    country,
+    sdkFault: false,
+    configStatus: 200,
+  }
   const errors = []
   if (locale)
     await page.addInitScript((locale) => {
@@ -39,6 +230,11 @@ async function fixture(page, { registration = true, role = null, locale = 'en' }
   )
   await page.route('https://challenges.cloudflare.com/**', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: turnstileScript }),
+  )
+  await page.route('https://cdn.captcha-cdn.net/**', (route) =>
+    state.sdkFault
+      ? route.abort()
+      : route.fulfill({ contentType: 'application/javascript', body: captchalaScript }),
   )
   await page.route('https://placehold.co/**', (route) => route.abort())
   if (role)
@@ -66,9 +262,30 @@ async function fixture(page, { registration = true, role = null, locale = 'en' }
       let body
       let status = 200
       if (path === '/public-config') body = { registrationEnabled: state.registration }
-      else if (path === '/admin/settings') {
-        if (request.method() === 'POST') state.registration = data.registration_enabled === 'true'
-        body = { registration_enabled: state.registration ? 'true' : 'false' }
+      else if (path === '/captcha/config') {
+        const provider =
+          state.mode === 'auto' ? (state.country === 'CN' ? 'captchala' : 'turnstile') : state.mode
+        status = state.configStatus
+        body =
+          status === 200
+            ? {
+                provider,
+                action: url.searchParams.get('action'),
+                siteKey: 'fixture',
+                ...(provider === 'captchala' ? { serverToken: 'sct_browser_fixture' } : {}),
+              }
+            : { error: 'Too many requests' }
+      } else if (path === '/admin/settings') {
+        if (request.method() === 'POST') {
+          if (Object.hasOwn(data, 'registration_enabled'))
+            state.registration = data.registration_enabled === 'true'
+          if (Object.hasOwn(data, 'captcha_mode')) state.mode = data.captcha_mode
+        }
+        body = {
+          registration_enabled: state.registration ? 'true' : 'false',
+          captcha_mode: state.mode,
+          captcha_configured: { turnstile: true, captchala: true },
+        }
       } else if (path === '/admin/private-token') {
         if (request.method() === 'POST') state.configured = !!data.token
         body = { configured: state.configured, ok: true }
@@ -126,11 +343,22 @@ async function fixture(page, { registration = true, role = null, locale = 'en' }
       } else if (path === '/auth/login') {
         status = 401
         body = { error: 'Invalid credentials' }
+      } else if (path === '/auth/register') {
+        status = 400
+        body = { error: 'Unable to register with the provided details' }
       } else {
         status = 404
         body = { error: 'Unhandled fixture route: ' + path }
       }
-      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        headers:
+          status === 429
+            ? { 'Retry-After': '1', 'Access-Control-Expose-Headers': 'Retry-After' }
+            : {},
+        body: JSON.stringify(body),
+      })
     },
   )
   return { state, errors }
@@ -212,8 +440,9 @@ test('pickup uses a normalized code and a separate challenge for downloading', a
   await download.click()
   expect((await downloaded).suggestedFilename()).toBe('hello.txt')
   const call = state.calls.find((c) => c.path === '/r/test-file')
-  expect(call.headers['x-turnstile-token']).toBeTruthy()
-  expect(call.headers['x-turnstile-token']).not.toBe(pickup.data.turnstileToken)
+  expect(call.headers['x-captcha-provider']).toBe('turnstile')
+  expect(call.headers['x-captcha-token']).toBeTruthy()
+  expect(call.headers['x-captcha-token']).not.toBe(pickup.data.captcha.token)
   expect(call.search).toBe('')
   expect(errors).toEqual([])
 })

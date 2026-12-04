@@ -1,5 +1,29 @@
 // English source messages are also the fallback language.
 export const zh = {
+  'Human verification': '人机验证',
+  'Cloudflare Turnstile': 'Cloudflare Turnstile',
+  'Captcha.la': 'Captcha.la',
+  'Automatic by region': '地区自动',
+  'Automatic: mainland China uses Captcha.la; other regions use Turnstile.':
+    '自动规则：中国大陆使用 Captcha.la，其他地区使用 Turnstile。',
+  'Verification errors never bypass protection. Agent transfer keys are unaffected.':
+    '验证异常时不会免验证放行，Agent 传输密钥不受影响。',
+  'Provider configuration': '服务配置',
+  Configured: '已配置',
+  'Not configured': '未配置',
+  'Save verification setting': '保存验证设置',
+  'Verification setting saved. New requests use the selected mode.':
+    '验证设置已保存，新请求将使用所选模式。',
+  'Loading security verification...': '正在加载人机验证…',
+  'Human verification could not be loaded. Please try again.': '人机验证加载失败，请重试。',
+  'Human verification is temporarily unavailable. Please try again later.':
+    '人机验证暂时不可用，请稍后重试。',
+  'Invalid or outdated verification. Please verify again.':
+    '验证信息无效或配置已更新，请重新验证。',
+  'Configure the selected verification providers before enabling this mode.':
+    '请先配置所选验证服务，再启用此模式。',
+  'Retry verification': '重新验证',
+  'Please wait before trying again.': '请稍候再试。',
   Language: '语言',
   Dashboard: '控制台',
   'Welcome,': '欢迎，',

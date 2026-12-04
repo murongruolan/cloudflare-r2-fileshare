@@ -268,7 +268,7 @@ describe('agent download file policies and streaming', () => {
 		fetchMock
 			.get('https://challenges.cloudflare.com')
 			.intercept({ path: '/turnstile/v0/siteverify', method: 'POST' })
-			.reply(200, JSON.stringify({ success: true }));
+			.reply(200, JSON.stringify({ success: true, action: 'download', hostname: 'localhost', challenge_ts: new Date().toISOString() }), { headers: { 'Content-Type': 'application/json' } });
 		expect((await request(`/r/${file.token}`, { headers: { 'X-Turnstile-Token': 'fresh-browser-token' } })).status).toBe(410);
 		expect((await row(file)).downloads).toBe(1);
 	});

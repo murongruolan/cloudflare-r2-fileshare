@@ -1,0 +1,156 @@
+# Dual-provider human verification
+
+## Administrator controls
+
+Dashboard -> Site settings -> Human verification offers exactly three modes:
+
+| Stored `captcha_mode` | Behavior |
+| --- | --- |
+| `turnstile` (default) | Cloudflare Turnstile everywhere |
+| `captchala` | Captcha.la everywhere |
+| `auto` | `request.cf.country === 'CN'`: Captcha.la; every other/unknown country: Turnstile |
+
+The region rule is fixed in server code, not configurable by visitors. Hong Kong,
+Macao, and Taiwan do not match `CN`. Header/query country overrides and visitor
+provider selection are rejected or ignored. A changed mode takes effect on new
+validation requests; an old widget may need a manual refresh. This is deterministic
+selection, not outage failover: an error never silently switches providers or skips
+verification. The entire-page Cloudflare/WAF challenge remains a separate layer.
+
+Registration and verification settings save independently. Only authenticated
+administrators can update them; invalid multi-field updates write nothing. Selecting
+an unconfigured provider is rejected. Automatic requires both providers. Existing
+accounts, roles, file storage, quotas, and the shared Agent transfer key are unchanged.
+
+## Configuration
+
+Set these on the existing Worker, preserving all existing bindings:
+
+| Binding | Purpose |
+| --- | --- |
+| `FRONTEND_URL` | Exact frontend origin; its hostname is required in validation results. HTTPS in production. |
+| `ALLOWED_ORIGINS` | Existing exact CORS origin allowlist. |
+| `TURNSTILE_SECRET_KEY` | Worker secret binding, falling back to the original `TOKENS` KV key of the same name. |
+| `TURNSTILE_SITE_KEY` | Optional Worker public binding, then KV key of the same name. If absent the frontend uses its existing `VITE_TURNSTILE_SITE_KEY`. |
+| `CAPTCHALA_APP_KEY` | Captcha.la public App Key, served only when selected. |
+| `CAPTCHALA_APP_SECRET` | Captcha.la Worker secret binding; never a `VITE_` variable. |
+
+Real secrets belong in the provider secret store or an ignored local `.dev.vars`,
+not in Git, frontend source, generated bundles, command arguments, or logs. Admin
+settings expose configuration booleans only, never secret values.
+
+Allow the frontend hostname in both providers' dashboards. For Captcha.la, enable
+**`server_token_required=true` in its application dashboard**. The backend always
+issues a 300-second, `max_uses=1` server token after local rate limiting. Without
+the dashboard requirement, third parties can still call the vendor directly with
+the public App Key and consume challenge quota outside our issuance limit. Issuing
+server tokens locally does not, by itself, prove that vendor-side setting is enabled.
+
+IP binding on Captcha.la server tokens is intentionally omitted: private relays,
+mobile networks, and split-tunnel proxies can use different egress IPs for this site
+and the vendor. Requests to validation still carry Cloudflare's connecting IP.
+
+No schema migration is needed. `settings.captcha_mode` is inserted on first save;
+atomic replay records reuse `rate_limits` and its existing 24-hour cleanup.
+
+## Request contracts
+
+1. `GET /captcha/config?action=login|register|pickup|download` returns the selected
+   `{provider, siteKey, action, serverToken?}` with `Cache-Control: no-store`.
+   Registration challenges are not issued when registration is closed.
+2. Login, registration, and pickup JSON includes:
+   ```json
+   {"captcha":{"provider":"captchala","token":"pt_..."}}
+   ```
+3. Public `GET /r/<file-id>` uses `X-Captcha-Provider` and `X-Captcha-Token` headers.
+   Proofs must not go in URLs. Pickup and downloading require separate tokens.
+4. Old `turnstileToken` JSON and `X-Turnstile-Token` headers remain accepted only
+   when Turnstile is currently selected. Mixing old/new contracts is rejected.
+5. Agent `/upload/private` and `/download/private` retain their existing key-based
+   authentication. No public endpoint gains an Agent-key verification bypass.
+
+## Enforced security controls
+
+- Verification is required on all four public actions, independent of whether the
+  UI is present. Missing configuration, storage faults, upstream errors/timeouts,
+  invalid JSON, HTTP errors, and redirects fail closed. Secrets/hosts are fixed
+  server-side; no visitor-supplied upstream URL is fetched.
+- Accept only boolean success/valid, the exact expected action and frontend
+  hostname, and a timestamp no older than 300 seconds (at most 30 seconds future skew).
+  Normal Captcha.la accepts only `pt_` pass tokens; `dg_`, `offline_`, `co_`, `sct_`,
+  production test tokens, and degraded/test validation responses are rejected.
+- Before upstream validation, atomically claim the SHA-256 token digest in D1.
+  Only one concurrent request succeeds; a failed validation or network error also
+  consumes the proof. Digests are shared across actions/providers/IPs. Raw proofs
+  are not persisted. This closes races even if a provider has delayed replay detection.
+- Atomic IP limits precede expensive work. Forwarded-for/real-IP/client-IP headers
+  cannot create alternative identities: only `CF-Connecting-IP` is used, otherwise
+  all unknown clients share one bucket. Country selection uses `request.cf`, never
+  country headers. On any protection-store error, requests are rejected.
+- Limits: configuration issuance 30/IP/5min; shared verification 60/IP/min;
+  login 30/IP/5min plus 10/account/15min; registration 10/IP/hour; pickup 30/IP/min;
+  public download 120/IP/min plus the shared verification limit. Switching mode or
+  scene does not reset shared buckets. Distributed abuse still needs edge/provider
+  rate controls; no application CAPTCHA eliminates all abuse.
+- Inbound JSON objects are bounded to 8KiB, provider JSON to 16KiB. Provider requests
+  time out at 8 seconds, do not follow redirects, and never run on the browser with
+  an App Secret. Strict media types reject `application/jsonp`.
+- SDKs load only on demand, with a 15-second script timeout and deduplicated loads.
+  Unmount/locale/action changes cancel or discard stale work. Expiration, errors,
+  submissions, and retries clear proofs. No offline pass or automatic retry loop;
+  manual retries respect local and vendor rate-limit cooldowns. Both languages work.
+- `TURNSTILE_ENFORCE=false` and `TURNSTILE_SECRET_KEY_DEV` no longer disable protection.
+  `CAPTCHA_ALLOW_TEST_KEYS=true` is considered only when both the request hostname
+  and configured frontend hostname are loopback. It does not waive action/hostname/
+  freshness checks; public vendor test keys with synthetic context are not a
+  successful real-app end-to-end test. Never enable this flag on a public deployment.
+- Audit events store provider, scene, and generic errors, not proofs or secrets.
+
+## Local verification (2026-12-04, Asia/Shanghai)
+
+No production Worker, Pages, WAF, user, role, key, or setting was changed in this revision.
+
+- Backend workerd tests cover both providers, three settings, fixed geographic rules,
+  client spoofing, wrong/missing context, all four routes, concurrent replay, atomic
+  throttling, provider errors, and failed storage. They use isolated D1/KV/R2.
+- Frontend unit tests and dev/production-preview Playwright flows cover widget and
+  loader lifecycles, both languages/mobile layouts, retries, expiry, all four forms,
+  and independent admin saves. API/SDK responses in Playwright are controlled fixtures.
+- `F:\cloudflare-r2-fileshare\work\captcha-http-smoke.mjs` runs real HTTP through a
+  fresh Miniflare instance, including both providers' registration/login/upload/
+  pickup/download, exact bytes, quota accounting, 1-of-5 concurrent redemption,
+  rejected replays/wrong scenes/providers, and CORS. Provider responses are fixtures.
+- The existing `work\agent-smoke.mjs` separately rechecks shared-key code/link/Range/
+  HEAD downloads and public verification isolation. Both use no production data.
+- `work\captcha-live-check-report.json` records genuine vendor API issuance and
+  rejection of a fabricated pass token using the ignored real application configuration.
+- `work\captcha-browser-live-report.json` records genuine CDN SDK and challenge/init
+  requests, not fixtures. The automated local browser received `verify_failed` and
+  `server_token_invalid`; login stayed disabled. A successful real-app human solve
+  and redeem/replay check is **not yet verified**. Do not weaken validation to make
+  this pass, and do not describe the local fixture tests as that evidence.
+
+Independent preview: `http://127.0.0.1:5175` (API `127.0.0.1:8788`), started by
+`F:\cloudflare-r2-fileshare\work\captcha-preview.mjs`. It uses separate local state
+and the real test application configuration. Local demo account: `demo-admin` /
+`LocalPreview2026!`. No production Turnstile secret is copied into this preview;
+Turnstile/Automatic are correctly unavailable until both providers are configured.
+
+## Release checklist (not performed)
+
+1. Confirm the real Captcha.la app hostname allowlist and `server_token_required=true`.
+2. Store its secret on the existing Worker without replacing any other secret/binding.
+3. Publish the Worker first with default Turnstile mode, then publish the frontend;
+   keep the original frontend site key and custom API domain. Do not deploy the
+   upstream example Wrangler configuration over the live project.
+4. As admin, select Captcha.la or Automatic; exercise real browser solves on the
+   production hostname and verify one successful redeem plus rejected replay.
+5. Check actual mainland/overseas traffic, existing Agent transfers and edge/WAF behavior.
+   Roll back mode to Turnstile if needed; no provider failure ever auto-bypasses verification.
+
+## Primary references
+
+- https://docs.captcha.la/api-reference
+- https://docs.captcha.la/web-sdk
+- https://docs.captcha.la/testing
+- https://developers.cloudflare.com/turnstile/get-started/server-side-validation/

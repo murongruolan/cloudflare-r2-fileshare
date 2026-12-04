@@ -2,7 +2,8 @@ import { addCorsHeaders, errorResponse, jsonResponse, requireAuth } from '../hel
 import { archiveExpiredFile, getClientIP, logAuditEvent, recordDownloadHistory, updateFileStats } from '../helpers/audit.js';
 import { getPrivateUploadToken, verifyPrivateUploadToken } from '../helpers/privatetoken.js';
 import { enforceRateLimit } from '../helpers/ratelimit.js';
-import { enforceTurnstile } from '../helpers/turnstile.js';
+import { bodyProof, headerProof, enforceCaptcha } from '../helpers/captcha.js';
+import { readLimitedJson } from '../helpers/request.js';
 
 async function generatePreviewToken(fileToken, timestamp = Date.now()) {
 	const data = `${fileToken}-${timestamp}`;
@@ -434,14 +435,13 @@ async function handleUploadCore(req, env, owner) {
 	}
 }
 async function handleDownload(req, env, token) {
+	if (req.method !== 'GET') return errorResponse('Method not allowed', 405, req, env);
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
 	const downloadStartTime = Date.now();
 	const downloadIpLimit = await enforceRateLimit(env, `rl:download:ip:${ipAddress}`, 120, 60 * 1e3, req);
 	if (downloadIpLimit) return downloadIpLimit;
-	const url = new URL(req.url);
-	const turnstileToken = url.searchParams.get('turnstile') || req.headers.get('X-Turnstile-Token');
-	const turnstileGate = await enforceTurnstile(env, turnstileToken, ipAddress, req);
+	const turnstileGate = await enforceCaptcha(env, headerProof(req), ipAddress, req, 'download');
 	if (turnstileGate) {
 		await recordDownloadHistory(env, {
 			fileId: token,
@@ -1150,10 +1150,11 @@ async function handlePickup(req, env) {
 	}
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
+	const ipLimit = await enforceRateLimit(env, `rl:pickup:ip:${ipAddress}`, 30, 60 * 1e3, req);
+	if (ipLimit) return ipLimit;
 	try {
-		const body = await req.json();
+		const body = await readLimitedJson(req);
 		const rawCode = body.code;
-		const turnstileToken = body.turnstileToken;
 		if (typeof rawCode !== 'string' || rawCode.trim() === '') {
 			return errorResponse('Pickup code is required', 400, req);
 		}
@@ -1161,9 +1162,7 @@ async function handlePickup(req, env) {
 		if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(code)) {
 			return errorResponse('Pickup code must be 8 valid letters or digits', 400, req);
 		}
-		const ipLimit = await enforceRateLimit(env, `rl:pickup:ip:${ipAddress}`, 30, 60 * 1e3, req);
-		if (ipLimit) return ipLimit;
-		const turnstileGate = await enforceTurnstile(env, turnstileToken, ipAddress, req);
+		const turnstileGate = await enforceCaptcha(env, bodyProof(body), ipAddress, req, 'pickup');
 		if (turnstileGate) {
 			await logAuditEvent(env, {
 				action: 'pickup',
@@ -1235,6 +1234,7 @@ async function handlePickup(req, env) {
 			req,
 		);
 	} catch (error) {
+		if (error.status) return errorResponse(error.message, error.status, req, env);
 		console.error('Pickup error:', error);
 		return errorResponse('Pickup failed', 500, req);
 	}

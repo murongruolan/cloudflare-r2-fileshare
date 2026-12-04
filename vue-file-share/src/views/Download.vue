@@ -49,34 +49,24 @@
             </div>
           </div>
 
-          <div v-if="!isDownloading && effectiveSiteKey" class="flex justify-center mb-4">
-            <VueTurnstile
-              :key="widgetKey"
-              v-model="turnstileToken"
-              :site-key="effectiveSiteKey"
-              :language="language"
-              theme="light"
-              size="flexible"
-              @error="onError"
-              @expired="onExpire"
-            />
-          </div>
+          <HumanVerification
+            v-if="!isDownloading"
+            ref="verification"
+            v-model="captcha"
+            action="download"
+            class="mb-4"
+          />
 
           <div class="text-center">
             <button
               v-if="!isDownloading"
-              :disabled="!turnstileToken"
+              :disabled="!captcha"
               class="px-8 py-3 w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold rounded-xl shadow-md hover:from-blue-700 hover:to-purple-700 transition-all duration-300 flex items-center justify-center gap-2 transform hover:scale-105"
               @click="downloadFile(false)"
             >
               <ArrowDownTrayIcon class="h-5 w-5" />
               {{ t('Download') }}
             </button>
-          </div>
-
-          <!-- turnstile error -->
-          <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
-            {{ t(turnstileError) }}
           </div>
         </div>
 
@@ -168,8 +158,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useFilesStore } from '../stores/files'
 import { useToast } from '../composables/useToast'
-import { useTurnstile } from '../composables/useTurnstile'
-import VueTurnstile from 'vue-turnstile'
+import HumanVerification from '../components/HumanVerification.vue'
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
@@ -187,17 +176,8 @@ const route = useRoute()
 const filesStore = useFilesStore()
 const { success, error: showError } = useToast()
 
-// Turnstile integration
-const {
-  turnstileToken,
-  error: turnstileError,
-  effectiveSiteKey,
-  language,
-  widgetKey,
-  resetTurnstile,
-  onError,
-  onExpire,
-} = useTurnstile()
+const captcha = ref(null)
+const verification = ref(null)
 
 const isLoading = ref(true)
 const isDownloading = ref(false)
@@ -236,8 +216,7 @@ const checkFile = async () => {
 }
 
 const downloadFile = async (useResume = false) => {
-  // Check if Turnstile token is required and present
-  if (isDownloading.value || !turnstileToken.value) {
+  if (isDownloading.value || !captcha.value) {
     showError('Please complete the security verification')
     return
   }
@@ -298,7 +277,7 @@ const downloadFile = async (useResume = false) => {
       downloadAbortController,
       startByte,
       chunks,
-      turnstileToken.value || null, // Add Turnstile token (null if not configured)
+      captcha.value,
     )
 
     if (isDownloading.value && !isPaused.value) {
@@ -327,7 +306,8 @@ const downloadFile = async (useResume = false) => {
       showError(errorMessage(err, 'Download failed'))
     }
   } finally {
-    resetTurnstile()
+    captcha.value = null
+    verification.value?.reset()
     isDownloading.value = false
     if (!isPaused.value) {
       downloadAbortController = null

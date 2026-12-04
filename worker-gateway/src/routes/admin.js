@@ -1,6 +1,8 @@
 import { errorResponse, jsonResponse, requireAuth } from '../helpers/auth.js';
 import { archiveExpiredFile, getClientIP, logAuditEvent } from '../helpers/audit.js';
-import { getSetting, setSetting } from '../helpers/settings.js';
+import { getSetting } from '../helpers/settings.js';
+import { MODES, getCaptchaSettings } from '../helpers/captcha.js';
+import { readLimitedJson } from '../helpers/request.js';
 import { isPrivateUploadConfigured, setPrivateUploadToken } from '../helpers/privatetoken.js';
 
 async function handleDeleteFile(req, env, token) {
@@ -472,7 +474,7 @@ async function handleGetSettings(req, env) {
 		return errorResponse('Forbidden - admin access required', 403, req);
 	}
 	const registrationEnabled = (await getSetting(env, 'registration_enabled', 'true')) !== 'false';
-	return jsonResponse({ registration_enabled: registrationEnabled ? 'true' : 'false' }, 200, req);
+	return jsonResponse({ registration_enabled: registrationEnabled ? 'true' : 'false', ...await getCaptchaSettings(env, req) }, 200, req);
 }
 async function handleUpdateSettings(req, env) {
 	if (req.method !== 'POST') {
@@ -485,24 +487,39 @@ async function handleUpdateSettings(req, env) {
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
 	try {
-		const body = await req.json();
-		const value = body.registration_enabled;
-		if (value !== 'true' && value !== 'false') {
-			return errorResponse("registration_enabled must be 'true' or 'false'", 400, req);
+		const body = await readLimitedJson(req);
+		const keys = Object.keys(body);
+		if (!keys.length || keys.some((key) => !['registration_enabled', 'captcha_mode'].includes(key))) {
+			return errorResponse('Invalid settings fields', 400, req, env);
 		}
-		await setSetting(env, 'registration_enabled', value);
+		if (Object.hasOwn(body, 'registration_enabled') && !['true', 'false'].includes(body.registration_enabled)) {
+			return errorResponse("registration_enabled must be 'true' or 'false'", 400, req, env);
+		}
+		if (Object.hasOwn(body, 'captcha_mode')) {
+			if (!MODES.includes(body.captcha_mode)) return errorResponse('Invalid verification mode', 400, req, env);
+			const { captcha_configured: available } = await getCaptchaSettings(env, req);
+			const needed = body.captcha_mode === 'auto' ? ['turnstile', 'captchala'] : [body.captcha_mode];
+			if (needed.some((provider) => !available[provider])) {
+				return errorResponse('Configure the selected verification providers before enabling this mode.', 400, req, env);
+			}
+		}
+		await env.DB.batch(keys.map((key) => env.DB.prepare(
+			`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+			 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		).bind(key, body[key], Date.now())));
 		await logAuditEvent(env, {
 			userId: authUser.sub,
 			action: 'update_settings',
 			resourceType: 'system',
-			resourceId: 'registration_enabled',
+			resourceId: keys.join(','),
 			ipAddress,
 			userAgent,
-			details: { registration_enabled: value },
+			details: body,
 			success: true,
 		});
-		return jsonResponse({ registration_enabled: value }, 200, req);
+		return jsonResponse(body, 200, req);
 	} catch (error) {
+		if (error.status) return errorResponse(error.message, error.status, req, env);
 		console.error('Update settings error:', error);
 		return errorResponse('Failed to update settings', 500, req);
 	}

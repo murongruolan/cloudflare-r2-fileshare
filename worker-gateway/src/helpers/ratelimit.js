@@ -4,17 +4,18 @@ async function rateLimit(env, key, limit, windowMs) {
 	const now = Date.now();
 	const windowFloor = now - windowMs;
 	try {
-		await env.DB.prepare(
+		const row = await env.DB.prepare(
 			`INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)
 			 ON CONFLICT(key) DO UPDATE SET
 			   count = CASE WHEN window_start <= ? THEN 1 ELSE count + 1 END,
-			   window_start = CASE WHEN window_start <= ? THEN ? ELSE window_start END`,
+			   window_start = CASE WHEN window_start <= ? THEN ? ELSE window_start END
+			 RETURNING count, window_start`,
 		)
 			.bind(key, now, windowFloor, windowFloor, now)
-			.run();
-		const row = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE key = ?').bind(key).first();
-		const count = row ? row.count : 1;
-		const windowStart = row ? row.window_start : now;
+			.first();
+		if (!row) throw new Error('Missing rate limit result');
+		const count = row.count;
+		const windowStart = row.window_start;
 		const allowed = count <= limit;
 		const retryAfter = allowed ? 0 : Math.max(1, Math.ceil((windowStart + windowMs - now) / 1e3));
 		return { allowed, remaining: Math.max(0, limit - count), retryAfter };

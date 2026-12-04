@@ -63,13 +63,16 @@ export const authAPI = {
 
 export const publicAPI = {
   getConfig: () => api.get('/public-config'),
-  pickup: (code, turnstileToken) => api.post('/pickup', { code, turnstileToken }),
+  getCaptchaConfig: (action, signal) =>
+    api.get('/captcha/config', { params: { action }, signal, timeout: 12000 }),
+  pickup: (code, captcha) => api.post('/pickup', { code, captcha }),
 }
 
 export const adminAPI = {
   getSettings: () => api.get('/admin/settings'),
   updateSettings: (enabled) =>
     api.post('/admin/settings', { registration_enabled: enabled ? 'true' : 'false' }),
+  updateCaptchaMode: (mode) => api.post('/admin/settings', { captcha_mode: mode }),
   getPrivateTokenStatus: () => api.get('/admin/private-token'),
   setPrivateToken: (token) => api.post('/admin/private-token', { token }),
   getAudit: (params) => api.get('/admin/audit', { params }),
@@ -211,7 +214,7 @@ export const filesAPI = {
     abortController = null,
     startByte = 0,
     chunks = [],
-    turnstileToken = null,
+    captcha = null,
   ) => {
     return new Promise((resolve, reject) => {
       const apiToken = localStorage.getItem('token')
@@ -223,13 +226,23 @@ export const filesAPI = {
         headers: {
           ...(apiToken && { Authorization: `Bearer ${apiToken}` }),
           ...(startByte > 0 && { Range: `bytes=${startByte}-` }),
-          ...(turnstileToken && { 'X-Turnstile-Token': turnstileToken }),
+          ...(captcha && {
+            'X-Captcha-Provider': captcha.provider,
+            'X-Captcha-Token': captcha.token,
+          }),
         },
         signal: abortController?.signal,
       })
         .then((response) => {
           if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`)
+            return response
+              .json()
+              .catch(() => ({}))
+              .then((data) => {
+                const error = new Error(data.error || `HTTP error! status: ${response.status}`)
+                error.response = { status: response.status, data }
+                throw error
+              })
           }
 
           const reader = response.body?.getReader()

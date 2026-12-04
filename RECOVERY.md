@@ -195,3 +195,78 @@ This release supersedes the local-only status of the preceding UI/agent sections
 - Missing agent keys return `401`, an intentionally invalid test key returns `403`, public downloads without verification return `400`, and the new preflight returns `204`. Our workstation requests received application responses rather than edge challenge pages.
 - The previously recorded 119 isolated/local browser tests and nine local HTTP checks remain the authenticated functional evidence for the unchanged application source. This production smoke is anonymous: it does not prove a successful transfer with the user's real key or from the actual agent's network. No production key was requested, extracted, replaced, or logged for testing; no zone/WAF protection was changed.
 - Release artifacts, rollback metadata, hash checks, and live screenshots/reports remain in `F:\cloudflare-r2-fileshare\work`. Use the existing key for a real agent pickup after publication; keep it in the agent's secret configuration and out of chat/URLs.
+
+## Dual-provider verification (2026-12-04, local-only)
+
+### Implemented
+
+- Added the administrator's three verification modes in the existing Site settings
+  tab: Cloudflare Turnstile, Captcha.la, and Automatic by region. Automatic is fixed:
+  platform country `CN` uses Captcha.la, all other/unknown countries use Turnstile.
+  Registration and verification settings save independently and atomically.
+- Unified login, registration, pickup, and public download verification. The backend
+  selects the provider and requires an exact scene/hostname, fresh success result,
+  and atomic single-use token digest. Failed validations consume proofs too; five
+  concurrent redemptions permit only one. Old Turnstile proof fields are compatible
+  only when Turnstile is selected. No query-token, debug-flag, missing-secret,
+  alternative-provider, degraded/offline/client-only, or production-test-key bypass.
+- Issuance, verification, and the existing business routes are rate-limited before
+  expensive operations. Fixed the shared limiter's concurrent update/read race;
+  untrusted forwarding headers no longer split IP buckets. Bounded JSON, strict
+  media types, fixed upstream URLs, redirect rejection, and an eight-second vendor
+  timeout fail closed. Proofs and secrets do not enter audit logs.
+- The bilingual frontend loads only the selected SDK. Replaced the old Turnstile
+  wrapper/composable and removed its unused dependency. Locale/action changes,
+  unmount, failed submissions, errors, expiration, and manual retry invalidate the
+  proof; stale async work is discarded. No automatic retry storm or offline pass;
+  Retry-After and vendor rate-limit cooldowns are preserved.
+- See `CAPTCHA.md` for deployment configuration, request compatibility, security
+  boundaries, rate limits, and the real-human acceptance step still outstanding.
+  Updated stale Turnstile setup instructions that previously described unsafe bypasses.
+
+### Verification evidence
+
+- Backend: **169/169** isolated workerd tests pass, including a real eight-second
+  abort of a stalled mock provider. Existing Agent transfers and all previous tests
+  remain covered. Windows EBUSY temporary cleanup and canceled-stream diagnostics
+  are non-fatal; test exit status is zero.
+- Frontend: **57/57** unit/component tests; zero-warning ESLint; changed-file Prettier
+  checks; production frontend environment validation and optimized build pass.
+  Repository-wide Prettier checking separately exposed pre-existing formatting
+  differences and a JavaScript file named `scripts/.eslintrc.json`; those unrelated
+  baseline files were not rewritten or reported as passing.
+- Browser: **21/21 dev + 21/21 production-preview** flows pass, with no skips/flaky
+  results or page exceptions. Includes both providers across all four entrypoints,
+  administrator saves of each mode, country-selection fixtures, SDK faults,
+  expiry/cooldown, existing features, bilingual layouts, and 390px overflow checks.
+  API/challenge results are fixtures, not a real human acceptance claim.
+- Independent HTTP: `work\captcha-http-smoke.mjs` passes seven grouped scenarios
+  through a fresh Miniflare runtime for both providers, real registration/login/
+  uploads/pickup/download, SHA-256 byte comparison, one-of-five concurrent proof
+  redemption, quota, scene/provider rejection, and CORS. Upstream responses are
+  explicitly fixtures. The existing Agent HTTP smoke also passes all nine checks.
+- Genuine Captcha.la API checks with the ignored real application configuration:
+  issuance succeeds, and a fabricated pass token is rejected. A real Chromium
+  session loads the vendor CDN SDK and reaches challenge initialization with no
+  page exceptions, but the automated browser receives `verify_failed` /
+  `server_token_invalid`. The login button remains disabled. A real-app successful
+  human solve plus successful redemption/replay rejection is not yet verified.
+- Secret scanning covers current tracked/untracked source and generated production
+  files. No provided App Secret, CF API token, or private-key material is found.
+  The real application configuration remains only in Git-ignored `.dev.vars` with
+  owner-only ACL; no production credentials were retrieved or changed.
+
+### Preview and release boundary
+
+- New independent preview: `http://127.0.0.1:5175`, API `127.0.0.1:8788`, using
+  `F:\cloudflare-r2-fileshare\work\captcha-preview.mjs` and separate local state.
+  Demo-only account `demo-admin` / `LocalPreview2026!`; default Captcha.la mode.
+  No Turnstile production secret is copied into this preview, so enabling
+  Turnstile/Automatic is correctly refused until it is configured.
+- Before production release, confirm the Captcha.la app allows the real frontend
+  hostname and requires server tokens (`server_token_required=true`). The latter
+  must be enabled at the vendor; local issuance cannot prevent direct App Key quota
+  abuse unless the vendor enforces it. Do not silently relax validation for testing.
+- This revision is committed/pushed only on `recovery/rebuild-20261202` at the user's
+  request. **No Worker/Pages deployment, WAF change, user/role mutation, production
+  setting change, key rotation, resource replacement, or migration was performed.**

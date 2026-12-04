@@ -31,11 +31,11 @@ beforeEach(async () => {
 
 afterEach(() => fetchMock.assertNoPendingInterceptors());
 
-function challenge(success = true) {
+function challenge(success = true, action = 'download') {
 	fetchMock
 		.get('https://challenges.cloudflare.com')
 		.intercept({ path: '/turnstile/v0/siteverify', method: 'POST' })
-		.reply(200, JSON.stringify({ success, 'error-codes': success ? [] : ['timeout-or-duplicate'] }));
+		.reply(200, JSON.stringify({ success, action, hostname: 'localhost', challenge_ts: new Date().toISOString(), 'error-codes': success ? [] : ['timeout-or-duplicate'] }), { headers: { 'Content-Type': 'application/json' } });
 }
 
 function request(path, { method = 'GET', token, data, body, headers = {}, bindings = env } = {}) {
@@ -94,9 +94,9 @@ describe('registration and administrative controls', () => {
 	it('requires a real verification result and upgrades legacy password hashes', async () => {
 		const data = { username: 'alice', password: 'password123' };
 		expect((await request('/auth/login', { method: 'POST', data })).status).toBe(400);
-		challenge(false);
+		challenge(false, 'login');
 		expect((await request('/auth/login', { method: 'POST', data: { ...data, turnstileToken: 'not-valid' } })).status).toBe(403);
-		challenge();
+		challenge(true, 'login');
 		const response = await request('/auth/login', { method: 'POST', data: { ...data, turnstileToken: 'new-challenge' } });
 		expect(response.status).toBe(200);
 		expect((await response.json()).user.role).toBe('user');
@@ -107,7 +107,7 @@ describe('registration and administrative controls', () => {
 
 	it('registers only after verification with the restored password policy', async () => {
 		expect((await request('/auth/register', { method: 'POST', data: { username: 'newuser', password: 'short' } })).status).toBe(400);
-		challenge();
+		challenge(true, 'register');
 		const response = await request('/auth/register', {
 			method: 'POST',
 			data: { username: 'newuser', password: 'password123', turnstileToken: 'new-challenge' },
@@ -159,7 +159,7 @@ describe('agent uploads and pickup', () => {
 		expect(file.owner).toBe('private-api');
 		expect(await (await env.MY_BUCKET.get(file.key)).text()).toBe('hello world');
 		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode } })).status).toBe(400);
-		challenge();
+		challenge(true, 'pickup');
 		const pickup = await request('/pickup', {
 			method: 'POST',
 			data: { code: result.pickupCode.toLowerCase(), turnstileToken: 'pickup-challenge' },
@@ -208,20 +208,20 @@ describe('agent uploads and pickup', () => {
 
 	it('rejects malformed, invalid, expired, exhausted, and deleted pickup codes', async () => {
 		expect((await request('/pickup', { method: 'POST', data: { code: 'bad' } })).status).toBe(400);
-		challenge();
+		challenge(true, 'pickup');
 		expect((await request('/pickup', { method: 'POST', data: { code: 'ZZZZ2345', turnstileToken: 'checked' } })).status).toBe(404);
 		const result = await upload();
 		await env.DB.prepare('UPDATE files SET expires_at = ? WHERE pickup_code = ?')
 			.bind(Date.now() - 1000, result.pickupCode)
 			.run();
-		challenge();
-		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode, turnstileToken: 'checked' } })).status).toBe(410);
+		challenge(true, 'pickup');
+		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode, turnstileToken: 'checked-expired' } })).status).toBe(410);
 		await env.DB.prepare('UPDATE files SET expires_at = NULL, downloads = 5 WHERE pickup_code = ?').bind(result.pickupCode).run();
-		challenge();
-		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode, turnstileToken: 'checked' } })).status).toBe(410);
+		challenge(true, 'pickup');
+		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode, turnstileToken: 'checked-exhausted' } })).status).toBe(410);
 		await env.DB.prepare('UPDATE files SET is_deleted = 1 WHERE pickup_code = ?').bind(result.pickupCode).run();
-		challenge();
-		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode, turnstileToken: 'checked' } })).status).toBe(404);
+		challenge(true, 'pickup');
+		expect((await request('/pickup', { method: 'POST', data: { code: result.pickupCode, turnstileToken: 'checked-deleted' } })).status).toBe(404);
 	});
 
 	it('blocks brute-force requests before checking credentials', async () => {

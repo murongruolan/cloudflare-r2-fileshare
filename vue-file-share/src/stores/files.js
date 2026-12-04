@@ -258,7 +258,7 @@ export const useFilesStore = defineStore('files', () => {
     abortController = null,
     startByte = 0,
     chunks = [],
-    turnstileToken = null,
+    captcha = null,
   ) => {
     try {
       error.value = null
@@ -268,7 +268,7 @@ export const useFilesStore = defineStore('files', () => {
         abortController,
         startByte,
         chunks,
-        turnstileToken,
+        captcha,
       )
     } catch (err) {
       error.value = err.message || 'Download failed'

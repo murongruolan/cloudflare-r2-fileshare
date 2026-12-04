@@ -11,6 +11,11 @@ This guide explains how to set up environment variables for both the frontend (V
 
 ## Frontend Configuration (vue-file-share)
 
+Human verification now supports Turnstile, Captcha.la, and fixed automatic regional
+selection. [CAPTCHA.md](CAPTCHA.md) is authoritative for verification configuration.
+Captcha.la configuration is server-only; never add its App Secret to a `VITE_`
+variable. The former `TURNSTILE_ENFORCE` and development-secret bypasses are not used.
+
 ### Environment Files
 
 1. **`.env.example`** - Template file showing all available environment variables

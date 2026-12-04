@@ -117,19 +117,15 @@ cp .env.example .env
 npm run dev
 ```
 
-### Step 7: Optional - Set up Cloudflare Turnstile
-For bot protection on login, registration, and downloads:
-1. Get your Turnstile keys from [Cloudflare Dashboard](https://dash.cloudflare.com)
-2. Add site key to `.env`: `VITE_TURNSTILE_SITE_KEY=your-key`
-3. Store secret keys in KV:
-   ```bash
-   # Production key
-   wrangler kv:key put --namespace-id="your-kv-id" "TURNSTILE_SECRET_KEY" "your-secret"
-   # Development key (for testing with dummy tokens)
-   wrangler kv:key put --namespace-id="your-kv-id" "TURNSTILE_SECRET_KEY_DEV" "1x0000000000000000000000000000000000000000"
-   ```
+### Step 7: Configure human verification (required)
+Login, registration, pickup, and public downloads require server-side verification.
+Choose Cloudflare Turnstile, Captcha.la, or Automatic by region in the administrator's
+Site settings. Automatic uses Captcha.la for mainland China (`CN`) and Turnstile
+elsewhere; provider failures never disable verification or silently switch providers.
 
-See [TURNSTILE.md](TURNSTILE.md) for detailed setup instructions.
+Keep application secrets in Worker secret bindings (or the supported existing
+Turnstile KV setting), never in browser variables or command arguments.
+See [CAPTCHA.md](CAPTCHA.md) for configuration, security rules, and local testing.
 
 That's it! Your file-sharing app should now be running locally. Head to `http://localhost:5173` and start uploading some files to test it out.
 

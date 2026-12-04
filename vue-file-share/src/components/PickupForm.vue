@@ -25,22 +25,11 @@
           aria-describedby="pickup-error"
         />
       </div>
-      <VueTurnstile
-        v-if="effectiveSiteKey"
-        :key="widgetKey"
-        v-model="turnstileToken"
-        :site-key="effectiveSiteKey"
-        :language="language"
-        theme="light"
-        size="flexible"
-        @error="onError"
-        @expired="onExpire"
-      />
-      <p v-if="turnstileError" role="alert" class="text-sm text-red-600">{{ t(turnstileError) }}</p>
+      <HumanVerification ref="verification" v-model="captcha" action="pickup" />
       <p v-if="error" id="pickup-error" role="alert" class="text-sm text-red-600">{{ t(error) }}</p>
       <button
         type="submit"
-        :disabled="busy || !validCode || !turnstileToken"
+        :disabled="busy || !validCode || !captcha"
         class="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
       >
         {{ busy ? t('Checking...') : t('Retrieve file') }}
@@ -53,9 +42,8 @@
 import { t, errorMessage } from '../i18n'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import VueTurnstile from 'vue-turnstile'
+import HumanVerification from './HumanVerification.vue'
 import { publicAPI } from '../services/api'
-import { useTurnstile } from '../composables/useTurnstile'
 
 const router = useRouter()
 const code = ref('')
@@ -64,23 +52,15 @@ const error = ref('')
 const validCode = computed(() =>
   /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(code.value.trim().toUpperCase()),
 )
-const {
-  turnstileToken,
-  effectiveSiteKey,
-  language,
-  error: turnstileError,
-  widgetKey,
-  resetTurnstile,
-  onError,
-  onExpire,
-} = useTurnstile()
+const captcha = ref(null)
+const verification = ref(null)
 
 const retrieve = async () => {
-  if (busy.value || !validCode.value || !turnstileToken.value) return
+  if (busy.value || !validCode.value || !captcha.value) return
   busy.value = true
   error.value = ''
   try {
-    const { data } = await publicAPI.pickup(code.value.trim().toUpperCase(), turnstileToken.value)
+    const { data } = await publicAPI.pickup(code.value.trim().toUpperCase(), captcha.value)
     if (!data.valid || !data.downloadToken) throw new Error('Invalid server response')
     await router.push({ name: 'Download', params: { token: data.downloadToken } })
   } catch (err) {
@@ -90,7 +70,8 @@ const retrieve = async () => {
       error.value = 'Too many attempts. Please wait before trying again.'
   } finally {
     // Siteverify tokens are single-use, even when the following lookup fails.
-    resetTurnstile()
+    captcha.value = null
+    verification.value?.reset()
     busy.value = false
   }
 }

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
-import { effectScope } from 'vue'
+import { mount } from '@vue/test-utils'
 import { zh } from '../src/i18n/messages'
 import {
   t,
@@ -13,7 +12,6 @@ import {
 } from '../src/i18n'
 import LanguageSwitcher from '../src/components/LanguageSwitcher.vue'
 import DashboardTabs from '../src/components/DashboardTabs.vue'
-import { useTurnstile } from '../src/composables/useTurnstile'
 
 beforeEach(() => {
   localStorage.clear()
@@ -92,18 +90,6 @@ describe('bilingual interface', () => {
     )
     expect(t(errorMessage({ response: { status: 429 } }))).toContain('尝试次数过多')
     expect(t(errorMessage(new Error('internal database detail')))).toBe('请求失败，请稍后重试。')
-  })
-
-  it('invalidates verification on a language switch and changes the widget language', async () => {
-    const scope = effectScope()
-    const gate = scope.run(() => useTurnstile())
-    gate.onVerify('single-use-token')
-    setLocale('en')
-    await flushPromises()
-    expect(gate.turnstileToken.value).toBe('')
-    expect(gate.widgetKey.value).toBe(1)
-    expect(gate.language.value).toBe('en')
-    scope.stop()
   })
 })
 

@@ -2,7 +2,8 @@ import { errorResponse, jsonResponse, requireAuth } from '../helpers/auth.js';
 import { getClientIP, logAuditEvent } from '../helpers/audit.js';
 import { enforceRateLimit } from '../helpers/ratelimit.js';
 import { getSetting } from '../helpers/settings.js';
-import { enforceTurnstile } from '../helpers/turnstile.js';
+import { bodyProof, enforceCaptcha } from '../helpers/captcha.js';
+import { readLimitedJson } from '../helpers/request.js';
 import { hashPassword, signJWT, verifyPassword } from '../helpers/crypto.js';
 
 async function handleRegister(req, env) {
@@ -11,10 +12,11 @@ async function handleRegister(req, env) {
 	}
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
+	const registerIpLimit = await enforceRateLimit(env, `rl:register:ip:${ipAddress}`, 10, 60 * 60 * 1e3, req);
+	if (registerIpLimit) return registerIpLimit;
 	try {
-		const { username, password, name, turnstileToken } = await req.json();
-		const registerIpLimit = await enforceRateLimit(env, `rl:register:ip:${ipAddress}`, 10, 60 * 60 * 1e3, req);
-		if (registerIpLimit) return registerIpLimit;
+		const body = await readLimitedJson(req);
+		const { username, password, name } = body;
 		if (!username || !password) {
 			await logAuditEvent(env, {
 				action: 'register_user',
@@ -60,7 +62,7 @@ async function handleRegister(req, env) {
 			});
 			return errorResponse('Registration is disabled', 403, req);
 		}
-		const turnstileGate = await enforceTurnstile(env, turnstileToken, ipAddress, req);
+		const turnstileGate = await enforceCaptcha(env, bodyProof(body), ipAddress, req, 'register');
 		if (turnstileGate) {
 			await logAuditEvent(env, {
 				action: 'register_user',
@@ -113,6 +115,7 @@ async function handleRegister(req, env) {
 			req,
 		);
 	} catch (error) {
+		if (error.status) return errorResponse(error.message, error.status, req, env);
 		console.error('Registration error:', error);
 		await logAuditEvent(env, {
 			action: 'register_user',
@@ -131,13 +134,18 @@ async function handleLogin(req, env) {
 	}
 	const ipAddress = getClientIP(req);
 	const userAgent = req.headers.get('User-Agent') || 'unknown';
+	const loginIpLimit = await enforceRateLimit(env, `rl:login:ip:${ipAddress}`, 30, 5 * 60 * 1e3, req);
+	if (loginIpLimit) return loginIpLimit;
 	try {
-		const { username, password, turnstileToken } = await req.json();
-		const loginIpLimit = await enforceRateLimit(env, `rl:login:ip:${ipAddress}`, 30, 5 * 60 * 1e3, req);
-		if (loginIpLimit) return loginIpLimit;
+		const body = await readLimitedJson(req);
+		const { username, password } = body;
+		if (typeof username !== 'string' || !/^[a-zA-Z0-9_.-]{3,32}$/.test(username) ||
+			typeof password !== 'string' || password.length < 8 || password.length > 128) {
+			return errorResponse('Invalid credentials', 400, req, env);
+		}
 		const loginUserLimit = await enforceRateLimit(env, `rl:login:user:${username}`, 10, 15 * 60 * 1e3, req);
 		if (loginUserLimit) return loginUserLimit;
-		const turnstileGate = await enforceTurnstile(env, turnstileToken, ipAddress, req);
+		const turnstileGate = await enforceCaptcha(env, bodyProof(body), ipAddress, req, 'login');
 		if (turnstileGate) {
 			await logAuditEvent(env, {
 				action: 'login_user',
@@ -208,6 +216,7 @@ async function handleLogin(req, env) {
 			req,
 		);
 	} catch (error) {
+		if (error.status) return errorResponse(error.message, error.status, req, env);
 		console.error('Login error:', error);
 		await logAuditEvent(env, {
 			action: 'login_user',

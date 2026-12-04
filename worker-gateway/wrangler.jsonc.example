@@ -12,7 +12,6 @@
 		"DEFAULT_EXPIRY_HOURS": "24",
 		"MAX_DOWNLOADS_DEFAULT": "10",
 		"FRONTEND_URL": "https://yourdomain.com",
-		"TURNSTILE_ENFORCE": "true",
 		"BLOCK_DANGEROUS_UPLOADS": "true"
 	},
 	"r2_buckets": [
@@ -27,7 +26,7 @@
 			"binding": "TOKENS",
 			"id": "your-kv-namespace-id",
 			"preview_id": "your-kv-namespace-id",
-			"comment": "Stores file tokens, TURNSTILE_SECRET_KEY (prod), and TURNSTILE_SECRET_KEY_DEV (testing)"
+			"comment": "Stores file tokens and the existing TURNSTILE_SECRET_KEY; Worker secret bindings are also supported"
 		}
 	],
 	"d1_databases": [

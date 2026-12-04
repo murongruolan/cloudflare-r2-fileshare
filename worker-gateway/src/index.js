@@ -27,6 +27,7 @@ import {
 import { cleanupExpiredFiles } from './helpers/cleanup.js';
 import { getSetting } from './helpers/settings.js';
 import { handlePrivateDownload } from './routes/agent.js';
+import { handleCaptchaConfig } from './helpers/captcha.js';
 
 function createRouter() {
 	return {
@@ -42,6 +43,7 @@ function createRouter() {
 				return jsonResponse({ error: 'Server authentication is not configured' }, 500, req);
 			}
 			try {
+				if (path === '/captcha/config') return await handleCaptchaConfig(req, env);
 				if (path === '/auth/register') {
 					return await handleRegister(req, env);
 				}

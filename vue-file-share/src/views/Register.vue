@@ -96,22 +96,7 @@
             />
           </div>
 
-          <!-- Turnstile -->
-          <div v-if="effectiveSiteKey" class="flex justify-center">
-            <VueTurnstile
-              :key="widgetKey"
-              v-model="turnstileToken"
-              :site-key="effectiveSiteKey"
-              :language="language"
-              theme="light"
-              size="flexible"
-              @error="onError"
-              @expired="onExpire"
-            />
-          </div>
-          <div v-if="turnstileError" class="text-red-600 text-xs text-center font-medium">
-            {{ t(turnstileError) }}
-          </div>
+          <HumanVerification ref="verification" v-model="captcha" action="register" />
 
           <!-- Errors -->
           <div v-if="error" class="text-red-600 text-xs text-center font-medium">
@@ -124,7 +109,7 @@
           <!-- Submit -->
           <button
             type="submit"
-            :disabled="isLoading || !isFormValid || !turnstileToken"
+            :disabled="isLoading || !isFormValid || !captcha"
             class="w-full flex justify-center items-center gap-2 py-2.5 px-4 rounded-md text-sm font-semibold text-white bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 focus:ring-2 focus:ring-offset-1 focus:ring-purple-500 transition disabled:opacity-60"
           >
             <UserPlusIcon v-if="!isLoading" class="h-4 w-4" />
@@ -143,25 +128,15 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePublicConfigStore } from '../stores/publicConfig'
 import { useToast } from '../composables/useToast'
-import { useTurnstile } from '../composables/useTurnstile'
 import { UserPlusIcon } from '@heroicons/vue/24/outline'
-import VueTurnstile from 'vue-turnstile'
+import HumanVerification from '../components/HumanVerification.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const { success, error: showError } = useToast()
 
-// Turnstile integration
-const {
-  turnstileToken,
-  error: turnstileError,
-  effectiveSiteKey,
-  language,
-  widgetKey,
-  resetTurnstile,
-  onError,
-  onExpire,
-} = useTurnstile()
+const captcha = ref(null)
+const verification = ref(null)
 const config = usePublicConfigStore()
 
 const formError = ref('')
@@ -198,8 +173,7 @@ const handleRegister = async () => {
     return
   }
 
-  // Check if Turnstile token is required and present
-  if (!turnstileToken.value) {
+  if (!captcha.value) {
     formError.value = 'Please complete the security verification'
     return
   }
@@ -209,7 +183,7 @@ const handleRegister = async () => {
       name: form.name,
       username: form.username,
       password: form.password,
-      turnstileToken: turnstileToken.value || null,
+      captcha: captcha.value,
     })
     success('Account created successfully!')
     router.push('/dashboard')
@@ -218,7 +192,8 @@ const handleRegister = async () => {
     showError(errorMessage(err, 'Registration failed'))
     await config.load(true)
   } finally {
-    resetTurnstile()
+    captcha.value = null
+    verification.value?.reset()
   }
 }
 </script>

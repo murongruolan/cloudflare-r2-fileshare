@@ -31,6 +31,49 @@
           {{ t('Save registration setting') }}
         </button>
       </div>
+      <fieldset
+        v-if="section !== 'agent'"
+        class="border-t border-gray-100 pt-5"
+        :disabled="busy || !ready"
+      >
+        <legend class="pt-5 font-semibold text-gray-900">{{ t('Human verification') }}</legend>
+        <div class="mt-3 space-y-3">
+          <label
+            v-for="option in captchaModes"
+            :key="option.value"
+            class="flex items-center gap-3 text-sm text-gray-800"
+          >
+            <input
+              v-model="captchaMode"
+              type="radio"
+              name="captcha-mode"
+              :value="option.value"
+              class="text-blue-600"
+            />
+            {{ t(option.label) }}
+          </label>
+        </div>
+        <p class="mt-3 text-xs text-gray-500">
+          {{ t('Automatic: mainland China uses Captcha.la; other regions use Turnstile.') }}
+        </p>
+        <p class="mt-2 text-xs text-gray-500">
+          {{
+            t('Verification errors never bypass protection. Agent transfer keys are unaffected.')
+          }}
+        </p>
+        <p v-if="ready" class="mt-2 text-xs text-gray-500">
+          {{ t('Provider configuration') }}: CF
+          {{ t(captchaConfigured.turnstile ? 'Configured' : 'Not configured') }}; Captcha.la
+          {{ t(captchaConfigured.captchala ? 'Configured' : 'Not configured') }}
+        </p>
+        <button
+          type="button"
+          class="mt-3 rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+          @click="saveCaptcha"
+        >
+          {{ t('Save verification setting') }}
+        </button>
+      </fieldset>
       <div
         v-if="section !== 'registration'"
         :class="section === 'all' ? 'border-t border-gray-100 pt-5' : ''"
@@ -146,6 +189,13 @@ const props = defineProps({ section: { type: String, default: 'all' } })
 
 const config = usePublicConfigStore()
 const registration = ref(false)
+const captchaMode = ref('turnstile')
+const captchaConfigured = ref({ turnstile: false, captchala: false })
+const captchaModes = [
+  { value: 'turnstile', label: 'Cloudflare Turnstile' },
+  { value: 'captchala', label: 'Captcha.la' },
+  { value: 'auto', label: 'Automatic by region' },
+]
 const configured = ref(false)
 const ready = ref(false)
 const busy = ref(false)
@@ -177,7 +227,14 @@ const load = () =>
       props.section !== 'agent' ? adminAPI.getSettings() : null,
       props.section !== 'registration' ? adminAPI.getPrivateTokenStatus() : null,
     ])
-    if (settings) registration.value = settings.data.registration_enabled === 'true'
+    if (settings) {
+      registration.value = settings.data.registration_enabled === 'true'
+      captchaMode.value = settings.data.captcha_mode || 'turnstile'
+      captchaConfigured.value = settings.data.captcha_configured || {
+        turnstile: false,
+        captchala: false,
+      }
+    }
     if (token) configured.value = token.data.configured === true
     ready.value = true
   })
@@ -196,6 +253,13 @@ const generate = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   newToken.value = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
+
+const saveCaptcha = () =>
+  perform(async () => {
+    const { data } = await adminAPI.updateCaptchaMode(captchaMode.value)
+    captchaMode.value = data.captcha_mode
+    notice.value = 'Verification setting saved. New requests use the selected mode.'
+  })
 
 const copyKey = () =>
   perform(async () => {
