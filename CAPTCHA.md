@@ -454,6 +454,36 @@ failover explicitly. An initial diagnostic launch also lacked the configured
 Playwright browser path; setting the existing work browser path fixed the
 launcher, without downloading or changing dependencies.
 
+## Public token-update boundary checked (2026-12-05)
+
+Four additional closed-fixture cases of the same unmodified SDK now pass:
+
+- `setServerToken()` before `verify()` changes the next init payload and does
+  not start a request by itself.
+- Calling it while an init is pending does not replace the already-built
+  payload used by that init's next-host failover. A subsequent explicit
+  `verify()` uses the replacement token.
+- `serverTokenProvider` is called after an injected token rejection, and its
+  returned token reaches the next SDK init.
+- A transport failure switches hosts with the original payload, without calling
+  the provider between hosts. The later injected token rejection invokes the
+  provider, after which the next init uses its replacement.
+
+All HTTP is intercepted and only synthetic tokens are used. A fixture-only
+serialization observer preserves the original bytes and records token labels
+before encryption; this is not a server-side echo or live consumption evidence.
+The initial all-`used` fixture allowed three SDK renewals; the final fixture
+uses a terminal `app_disabled` response after one renewal to isolate timing.
+Script/report: `F:\cloudflare-r2-fileshare\work\captcha-sdk-token-update-check.mjs`
+and `captcha-sdk-token-update-report.json`.
+
+The documented hooks and inspected public facade expose no per-host transport
+token-refresh hook. Neither changing `setServerToken()` timing nor adding more
+application retry machinery is an evidence-backed fix for the user's first-init
+`used`. Application code, issuer limits, production and provider settings remain
+unchanged. Supplier correlation of the existing manual issuance/init records is
+still needed; the real fault and human solve/redeem/replay remain unresolved.
+
 ## Release checklist (not performed)
 
 1. Confirm the real Captcha.la app hostname allowlist and `server_token_required=true`.

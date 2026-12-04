@@ -447,3 +447,17 @@ This release supersedes the local-only status of the preceding UI/agent sections
   Work scripts/reports and full boundaries are documented in `CAPTCHA.md`.
 - No application-code, dependency, configuration, provider protection or deployed
   state changed. Public test keys remain confined to standalone work scripts.
+
+## Official token-update hook boundary (2026-12-05)
+
+- Four new closed-fixture controls pass: direct update before verification,
+  update during pending host failover, provider renewal after token rejection,
+  and no provider invocation between transport-failover hosts. The next explicit
+  verification uses a replacement token; an already-built init payload does not.
+- Only synthetic tokens and intercepted HTTP were used, with a read-only
+  pre-encryption serialization observer. No live supplier request, real-app
+  credential read, SDK change or application patch was needed. The script/report
+  are in sibling `work`; see `CAPTCHA.md` for limitations and fixture refinement.
+- The public hooks do not establish a fix for the manual first-init `used`.
+  Supplier-side issuance/consumption correlation remains necessary. No extra
+  user clicking was requested, no protection was weakened and nothing deployed.
