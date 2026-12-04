@@ -1,5 +1,14 @@
 # Dual-provider human verification
 
+## Current acceptance status (2026-12-05)
+
+Real-provider acceptance is still incomplete. The user confirms that the earliest
+`/v1/challenge/init` in the manual native-control run already returned
+`server_token_invalid`, `reason=used`; this is not merely its final retry error.
+Do not explain that manual failure using our earlier automated risk blocks,
+double-clicks, or Vue lifecycle behavior. No code-level cause or repair is proven.
+See the issuer-contract follow-up below. Nothing in this follow-up was deployed.
+
 ## Administrator controls
 
 Dashboard -> Site settings -> Human verification offers exactly three modes:
@@ -352,10 +361,45 @@ preload refusal, plus the three unmodified-SDK controls. Zero real captcha or
 issuer requests were made by these automated checks. Application runtime and
 backend/provider protections remain unchanged; nothing was deployed.
 
-The next decisive existing evidence is the **earliest** `/v1/challenge/init`
-response in this manual run (and, if several, their response order), not only
-the final `used` callback. Request response bodies only, not token-bearing
-requests/HARs. The real-provider fault and human acceptance remain unresolved.
+The callback trace alone did not identify the earliest init response. The user
+subsequently confirmed that it too returned `server_token_invalid`, `reason=used`.
+This supersedes the earlier request to identify that response; do not ask the user
+to repeat the same test. The real-provider fault and human acceptance remain
+unresolved.
+
+## Fresh-token issuer contract follow-up (2026-12-05)
+
+Re-read the current official API reference. It explicitly requires
+`verify.captcha.la` for server-side endpoints and lets the client SDK choose its
+own host. Our issuer follows this contract; the older PHP demo's
+`apiv1.captcha.la` is not a reason to change production URLs or pin the browser
+host. The reference also says a server token is consumed once per successful pass
+flow. That documented behavior does not explain the user's first-init `used`.
+It does not, by itself, prove a supplier implementation defect either.
+
+Performed exactly **two issuance-only** calls at 01:24:29-30 Asia/Shanghai:
+form-urlencoded and JSON, both `action=login`, `ttl=300`, `max_uses=1`, through
+the configured proxy. Both returned HTTP 200 / `code=0`, distinct valid-format
+52-character tokens, `expires_in=300`, current `issued_at`, and
+`cf-cache-status=DYNAMIC` with no Age header. The response contains no use count
+or remaining-use metadata. There were **zero challenge-init or validate calls**
+in this check. These later tokens are not those used in the earlier manual run;
+successful issuance does not demonstrate successful initialization.
+
+Sanitized artifacts, outside Git:
+
+- `F:\cloudflare-r2-fileshare\work\captcha-issuer-contract-check.mjs`
+- `F:\cloudflare-r2-fileshare\work\captcha-issuer-contract-report.json`
+- `F:\cloudflare-r2-fileshare\work\CAPTCHALA-UPSTREAM-REPRO.md`
+
+Next diagnostic boundary is supplier-side correlation of issuance and the first
+init: token state/usage transitions, duplicate internal requests, and lookup
+consistency between the documented issuer and SDK-selected host. No documented
+non-consuming server-token inspection endpoint was found. Do not invent one,
+increase `max_uses`, disable `server_token_required`, or add more frontend retry
+machinery as a substitute. No new automated real-captcha attempt was made.
+Application source, existing validation/replay/rate limits and production state
+are unchanged. Human solve/redeem/replay acceptance remains outstanding.
 
 ## Release checklist (not performed)
 

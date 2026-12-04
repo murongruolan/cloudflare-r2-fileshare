@@ -408,5 +408,23 @@ This release supersedes the local-only status of the preceding UI/agent sections
   click. Nine diagnostic-tool checks pass, including pending/refused preload.
   These tests do not contact a real captcha/issuer or prove live acceptance.
 - No application code, online deployment, credential, setting or security limit
-  changed. The missing decisive evidence is the earliest init response from the
-  existing manual Network session. Details and artifact names are in `CAPTCHA.md`.
+  changed. The callback trace did not contain the earliest init response; the
+  following update records the user's subsequent confirmation.
+
+## First-init refusal and issuer-contract check (2026-12-05)
+
+- User confirms the earliest manual native-control init already returned
+  `server_token_invalid`, `reason=used`. Treat this as first-init refusal, not a
+  secondary retry error, Vue problem, or proof of an automation/risk block.
+- Current official API documentation confirms our `verify.captcha.la` issuer
+  host and form request contract. The old demo's alternative host is not a fix.
+- Exactly two issuance-only form/JSON checks at 01:24:29-30 Asia/Shanghai returned
+  HTTP 200 / `code=0`, fresh timestamps, 300-second lifetimes, distinct token
+  fingerprints and dynamic, non-aged responses. No usage-state field is returned.
+  These calls made zero captcha init/solve/validate requests and cannot establish
+  that the earlier manual tokens were unused at the supplier.
+- The official successful-flow consumption rule and observed first-init refusal
+  remain unexplained. A sanitized supplier-correlation brief and issuance report
+  are retained in `work`; see `CAPTCHA.md`. No extra user clicking, speculative
+  application patch, provider weakening, or deployment was performed. The fault
+  is **not claimed fixed** and real human solve/redeem/replay is still outstanding.
